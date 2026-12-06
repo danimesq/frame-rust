@@ -1,0 +1,401 @@
+# 🌈 Frame Rust Migration: Repository Findings and Incremental Plan
+
+> 🌈 **Status:** architecture reconnaissance and migration proposal  
+> 🌈 **Repository snapshot reviewed:** \`danimesq/frame-rust\`, branch \`develop\`, commit \`dac4378979fe1f490f4d0bf141dc19c201d2cb58\`  
+> 🌈 **Scope:** findings from the initial Rust-backend migration review and the follow-up window/module review. This document does not describe implemented Rust functionality.
+
+## 🌈 1. Executive summary
+
+The Frame codebase is not just an Electron wrapper around a web page. Electron currently provides the desktop lifecycle, multiple native windows, embedded DApp browsing, IPC, system integration, and the host process for the wallet backend. React is used for several application-owned surfaces, while remote DApps are rendered separately inside Electron \`BrowserView\` instances.
+
+The safest migration is incremental:
+
+1. Keep the Electron + React application runnable.
+2. Introduce a Rust workspace and a small, versioned boundary between the existing application and Rust.
+3. Move isolated domain and protocol logic first, with compatibility tests against the existing TypeScript implementation.
+4. Build a Slint + native WebView proof of concept around the existing DApp window.
+5. Replace additional windows and backend services only after their behavior has been characterized and their Rust replacements pass compatibility tests.
+
+The working principle is:
+
+**Do not remove an existing implementation until its replacement is tested, integrated, and has a rollback path.**
+
+This is a migration by replaceable components, not a one-shot rewrite and not a mechanical translation of every \`node_modules\` dependency into a Cargo crate.
+
+## 🌈 2. Current application architecture
+
+### 🌈 2.1 Main process and renderer
+
+The application currently uses:
+
+- Electron 23 as the desktop runtime.
+- TypeScript and JavaScript in the main process.
+- React 18 for application-owned renderer interfaces.
+- \`react-restore\` for shared renderer state.
+- Parcel for renderer bundles.
+- An Electron IPC bridge between renderer windows and the main process.
+
+Useful entry points:
+
+- [\`package.json\`](../package.json): scripts, Electron/React/Parcel dependencies, and build configuration.
+- [\`main/index.ts\`](../main/index.ts): Electron startup, IPC handlers, application lifecycle, and initialization of wallet services.
+- [\`main/store/index.ts\`](../main/store/index.ts): shared application state and persistence wiring.
+- [\`app/dash/index.js\`](../app/dash/index.js) and [\`app/tray/index.js\`](../app/tray/index.js): React renderer initialization.
+
+### 🌈 2.2 Wallet backend and system-wide API
+
+The main process currently owns the wallet services, including:
+
+- Accounts and request lifecycle: [\`main/accounts/index.ts\`](../main/accounts/index.ts).
+- Signers and hardware signer adapters: [\`main/signers/index.ts\`](../main/signers/index.ts).
+- EVM provider and transaction/request handling: [\`main/provider/index.ts\`](../main/provider/index.ts).
+- Chain connections: [\`main/chains/index.js\`](../main/chains/index.js).
+- Transaction preparation and serialization: [\`main/transaction/index.ts\`](../main/transaction/index.ts).
+- HTTP and WebSocket API: [\`main/api/index.ts\`](../main/api/index.ts), [\`main/api/http.ts\`](../main/api/http.ts), and [\`main/api/ws.ts\`](../main/api/ws.ts).
+
+The local API listens on **\`127.0.0.1:1248\`** and exposes HTTP and WebSocket transports. This is a core part of Frame's system-wide Web3 design: browsers, command-line tools, and native applications can communicate with Frame without being embedded in its UI.
+
+**Migration constraint:** preserve the existing externally observable JSON-RPC behavior, permission decisions, subscriptions, and connection lifecycle while the implementation behind them changes. Do not migrate the HTTP/WebSocket server, provider, permissions, and signer flows as one coupled change.
+
+The current HTTP handler sets permissive CORS response headers, while protected RPC methods are additionally checked through origin and account-permission logic. Treat this as existing behavior to characterize and review, not as a security design to copy blindly into a new transport.
+
+## 🌈 3. Window inventory
+
+The current window manager is concentrated in [\`main/windows/index.ts\`](../main/windows/index.ts). It creates several distinct Electron windows with different responsibilities.
+
+| Surface | Current role | Relevant source | Migration assessment |
+|---|---|---|---|
+| Tray | Compact, summonable wallet surface; system tray interaction, focus and auto-hide behavior | \`main/windows/index.ts\`, \`main/windows/systemTray.ts\`, \`app/tray/\` | Important, but tightly coupled to OS behavior and shared state |
+| Dashboard | Accounts, networks, settings, and other management UI; shown beside the Tray | \`main/windows/index.ts\`, \`app/dash/\` | Larger React surface; migrate after UI/backend boundaries exist |
+| Onboard | First-run setup and onboarding slides | \`main/windows/index.ts\`, \`app/onboard/\` | A possible later Slint window; not as technically revealing as the DApp shell |
+| Notify | Migration notice related to Pylon, with close-triggered state transitions | \`main/windows/index.ts\`, \`app/notify/\` | Small UI, but coupled to migration state and onboarding |
+| DApp Frame | Separate application-owned window that hosts a DApp shell and an embedded remote page | \`main/windows/frames/\`, \`app/dapp/\` | **Recommended first native UI proof of concept** |
+
+### 🌈 3.1 The DApp window is a real, separate Frame window
+
+The DApp frame is not merely a link that opens the operating system's default browser.
+
+The code path is:
+
+1. [\`main/windows/frames/index.ts\`](../main/windows/frames/index.ts) observes frame state and creates/destroys frame instances and views.
+2. [\`main/windows/frames/frameInstances.ts\`](../main/windows/frames/frameInstances.ts) creates a separate Electron \`BrowserWindow\`, loads Frame's bundled \`dapp.html\`, and positions the window.
+3. [\`main/windows/frames/viewInstances.ts\`](../main/windows/frames/viewInstances.ts) creates an Electron \`BrowserView\` for the remote DApp and attaches or removes it from the frame window as the active view changes.
+4. [\`app/dapp/App.js\`](../app/dapp/App.js) provides the application-owned shell: loading state, load failure state, and the Mainnet-required message for the built-in Send DApp.
+
+This separation is valuable. The React DApp shell is relatively small; the remote DApp itself is not rendered by that React component.
+
+### 🌈 3.2 Do not confuse DApp Frame with external links
+
+[\`main/windows/window.ts\`](../main/windows/window.ts) also contains \`openExternal()\`, which delegates approved URLs to Electron's \`shell.openExternal()\`. That launches the user's default external application/browser; it is different from the application-owned DApp Frame and its embedded BrowserView.
+
+The DApp Frame is therefore the better candidate when the goal is to replace an Electron-owned window with a Slint-owned window while retaining embedded web content.
+
+## 🌈 4. DApp Frame: native UI opportunity and security boundary
+
+### 🌈 4.1 Proposed separation
+
+The first Slint UI should replace only the application-owned DApp shell and window chrome. The DApp website should remain web content hosted by a native WebView component.
+
+Proposed shape:
+
+\`\`\`text
+Slint window
+├── Frame chrome / toolbar
+├── Loading and error states
+└── Native WebView child
+    └── Remote DApp
+\`\`\`
+
+A candidate Rust WebView implementation is [Wry](https://github.com/tauri-apps/wry). Slint exposes a native window handle through its \`raw-window-handle-06\` feature; Wry can create a child WebView using a compatible window handle.
+
+References:
+
+- [Slint \`Window::window_handle()\`](https://docs.slint.dev/latest/docs/rust/slint/struct.Window.html)
+- [Slint \`WindowHandle\`](https://docs.slint.dev/latest/docs/rust/slint/struct.WindowHandle.html)
+- [Wry \`WebViewBuilder\`](https://docs.rs/wry/latest/wry/struct.WebViewBuilder.html)
+- [Wry platform considerations](https://docs.rs/wry/latest/wry/)
+
+This is a **proof-of-concept direction, not a confirmed drop-in integration**. The native handle is only available after the window has been created by the window manager. The Slint and Wry event-loop integration, focus behavior, sizing, and child-window lifecycle need to be tested.
+
+### 🌈 4.2 Linux and WebView differences
+
+Wry's documented child-WebView path has platform-specific constraints:
+
+- Windows: child WebViews are supported.
+- macOS: child WebViews are supported.
+- Linux/X11: child WebViews are supported, but their bounds need explicit management.
+- Linux/Wayland: Wry documents \`build_as_child\` as unsupported. Its GTK-based \`build_gtk\` path is the documented option when X11 and Wayland support are both required.
+
+Wry also uses the platform WebView engine rather than providing one bundled Chromium engine everywhere. That means engine behavior and capabilities can differ between Windows, macOS, and Linux.
+
+**Do not promise Linux Wayland support based only on a successful X11 POC.** Test the exact Slint backend, Wry integration route, GTK event-loop handling, and supported desktop sessions.
+
+### 🌈 4.3 The existing BrowserView security behavior must be preserved
+
+The current implementation does more than load a URL. In [\`main/windows/frames/viewInstances.ts\`](../main/windows/frames/viewInstances.ts), Frame:
+
+- derives the ENS and session identifier from the DApp URL;
+- creates a persistent Electron session partition using \`persist:\${ens}\`;
+- sets a \`__frameSession\` cookie for the view;
+- checks the requesting frame and URL;
+- verifies the ENS/session pair through \`server.sessions.verify()\`;
+- assigns the DApp ENS to the outgoing \`Origin\` header for accepted app requests;
+- cancels requests that do not match the expected frame/session flow;
+- removes the session and destroys the WebContents when the view is destroyed.
+
+The window creation code also blocks navigation, webview attachment, and new-window creation by default.
+
+These are security-relevant behaviors, not incidental implementation details.
+
+Before replacing BrowserView, the POC must establish equivalent behavior for at least:
+
+1. Per-DApp persistent storage and session isolation.
+2. Cookie creation, persistence, and cleanup.
+3. Request validation and the current Origin-header behavior.
+4. Redirect handling and navigation restrictions.
+5. New-window, popup, and webview restrictions.
+6. JavaScript initialization/injection behavior.
+7. WebView lifecycle, focus, resize, and teardown.
+8. Debugging/devtools policy in development and release builds.
+
+Do not assume Wry exposes a direct equivalent for every Electron session hook. If a required security control cannot be implemented through Wry's public API, investigate a platform-specific adapter or another WebView architecture before proceeding.
+
+## 🌈 5. First Rust modules: migrate by risk, not by file size
+
+A useful first distinction is between **pure domain logic**, **protocol/security policy**, and **stateful application services**.
+
+### 🌈 5.1 Early candidates
+
+| Existing source | Responsibility | Recommendation |
+|---|---|---|
+| \`main/api/validPayload.ts\` | JSON-RPC payload parsing and basic shape validation | Extract parsing/validation from logging and port with malformed-input fixtures |
+| \`main/api/protectedMethods.ts\` | Names of protected RPC methods | Centralize as explicit security policy; add parity tests before switching authority |
+| \`resources/domain/request/index.ts\` | Request classification and display titles | Good early domain crate candidate |
+| \`resources/domain/signer/index.ts\` | Signer types, hardware signer classification, readiness helpers | Good early domain crate candidate after defining language-neutral types |
+| \`resources/domain/transaction/index.ts\` | Transaction fee-type helpers and Chain ID normalization | Good candidate with exact compatibility vectors |
+| \`resources/utils/numbers.ts\` | Numeric display helpers and unlimited-value checks | Candidate, but preserve arbitrary precision and rounding semantics |
+| \`resources/domain/balance/index.ts\` | Balance and fiat display calculations | Later than the simpler helpers because it combines decimal arithmetic and locale formatting |
+
+### 🌈 5.2 Security-sensitive or high-coupling modules
+
+These should not be the first replacements merely because they are important:
+
+- \`main/signatures/\` and \`main/crypt/\`: typed-data and signature interpretation. Require known EIP-712 vectors and exact digest/signature parity.
+- \`main/transaction/\`: transaction type selection, EIP-1559 fee population, chain configuration, signing, and serialization. Require transaction fixtures and signer compatibility tests.
+- \`main/provider/\`: long-lived state, event subscriptions, chain routing, approval flows, and account integration.
+- \`main/accounts/\`: account/request lifecycle, persistence, approvals, and transaction status.
+- \`main/signers/\`: software key storage plus Ledger, Trezor, and GridPlus adapters.
+- \`main/chains/\`: multiple network connections and state/event coordination.
+
+These are later migration targets once protocol types, domain contracts, and backend ownership are stable.
+
+### 🌈 5.3 Avoid floating-point loss
+
+Token balances, transaction amounts, gas values, and wei must not be casually converted to \`f64\` during migration.
+
+Preserve integer/decimal precision and the existing rounding rules. Use appropriate Ethereum integer types and explicit decimal/formatting logic. Formatting parity matters too: a Rust implementation that returns a numerically close value but displays a different amount is not automatically compatible.
+
+## 🌈 6. Recommended incremental architecture
+
+### 🌈 6.1 Keep the application working during the transition
+
+Initially, leave the current \`main/\`, \`app/\`, \`resources/\`, and \`package.json\` structure in place. Add a Rust workspace alongside them.
+
+Illustrative layout:
+
+\`\`\`text
+frame-rust/
+├── main/                       # Existing Electron + TypeScript
+├── app/                        # Existing React renderers
+├── resources/                  # Existing shared code/assets
+├── test/                       # Existing tests
+├── rust/
+│   ├── Cargo.toml              # Workspace
+│   ├── apps/
+│   │   └── frame-backend/
+│   │       └── src/main.rs
+│   └── crates/
+│       ├── frame-protocol/
+│       ├── frame-domain/
+│       ├── frame-rpc/
+│       ├── frame-evm/
+│       ├── frame-wallet/
+│       ├── frame-signing/
+│       └── frame-hardware/
+├── docs/
+└── package.json
+\`\`\`
+
+Crate names and boundaries are proposals; they should be adjusted after the first working protocol boundary exists.
+
+### 🌈 6.2 Start with a Rust sidecar process
+
+A practical first integration is for Electron to spawn a Rust backend process. Electron remains the desktop host and current UI; Rust gradually takes over selected responsibilities behind a narrow protocol.
+
+NDJSON over stdin/stdout is a simple initial transport:
+
+\`\`\`json
+{"id":1,"method":"system.health","params":{}}
+{"id":2,"method":"wallet.list","params":{}}
+\`\`\`
+
+Example responses:
+
+\`\`\`json
+{"id":1,"result":{"status":"ready","protocol":1}}
+{"id":2,"result":[]}
+\`\`\`
+
+Protocol requirements:
+
+- Versioned handshake and explicit capability reporting.
+- Request IDs and deterministic request/response correlation.
+- Structured errors with stable codes.
+- One JSON message per line.
+- stdout reserved for protocol messages; diagnostics go to stderr.
+- Bounded message sizes and robust malformed-input handling.
+- Supervised startup, shutdown, crash detection, and restart policy.
+- No secret material in logs; keep messages minimal and avoid unnecessary key exposure.
+
+NDJSON is a proposed bootstrap transport, not a permanent architectural requirement. A different IPC mechanism can be considered once actual throughput, streaming, and lifecycle needs are measured.
+
+### 🌈 6.3 Use explicit migration modes
+
+During development, a feature can be assigned to one of these modes:
+
+- **Legacy:** TypeScript remains authoritative.
+- **Shadow:** Rust computes a comparable read-only result, but the legacy result remains authoritative.
+- **Hybrid:** explicitly migrated operations use Rust; all others remain on the legacy implementation.
+- **Rust:** Rust is authoritative for all migrated operations.
+
+Never shadow or retry an operation that can cause a side effect, such as signing, submitting a transaction, or changing account state. A timeout does not prove that a request was not executed.
+
+## 🌈 7. Suggested implementation sequence
+
+### 🌈 Phase 0 — Baseline and behavior inventory
+
+- Confirm install, development launch, production launch, and existing tests.
+- Record the current JSON-RPC HTTP/WebSocket behavior.
+- Capture fixtures for domain functions and transaction operations.
+- Identify required platform capabilities for Tray and DApp windows.
+- Keep this baseline runnable throughout the migration.
+
+### 🌈 Phase 1 — Rust foundation
+
+- Add the Cargo workspace and a \`frame-backend\` executable.
+- Add Electron process supervision.
+- Implement version handshake, health check, request IDs, structured errors, and clean shutdown.
+- Add Rust formatting, lint, test, and build checks to CI.
+- Keep all existing application features on the legacy implementation.
+
+### 🌈 Phase 2 — Protocol and domain migration
+
+- Extract and test JSON-RPC parsing/validation.
+- Define protected-method policy and compatibility tests.
+- Port request classification, signer classification, and Chain ID normalization.
+- Add golden fixtures and compare Rust results with the TypeScript baseline.
+- Use shadow mode only for deterministic, read-only operations.
+
+### 🌈 Phase 3 — Slint + WebView proof of concept
+
+Build a minimal native window before migrating the full DApp experience:
+
+- Create and show a Slint window.
+- Obtain its native window handle after it is realized.
+- Attach a Wry WebView as a child on Windows and macOS.
+- Test Linux/X11 and investigate the GTK path for Wayland.
+- Verify resize, focus, close, navigation, and teardown behavior.
+- Test one local controlled page before testing remote DApps.
+
+### 🌈 Phase 4 — Native DApp Frame
+
+- Recreate the small shell from \`app/dapp/App.js\` in Slint.
+- Keep the remote DApp in the WebView.
+- Implement the existing loading, error, and Mainnet-required states.
+- Reproduce the session and request-security controls before enabling real wallet connections.
+- Keep the Electron DApp Frame available as a rollback path until parity is demonstrated.
+
+### 🌈 Phase 5 — Wallet and transaction services
+
+Migrate transaction and wallet services in smaller vertical slices. Preserve existing state transitions and observable API behavior. Run parity tests before each slice becomes authoritative.
+
+### 🌈 Phase 6 — Remaining native windows and Electron retirement
+
+After the DApp POC validates the UI/WebView architecture:
+
+- Evaluate Notify and Onboard as smaller Slint surfaces.
+- Migrate Dashboard and Tray with their state and OS integration boundaries explicitly defined.
+- Replace Electron lifecycle, system tray, global shortcuts, notifications, updater, and file dialogs.
+- Remove React, Parcel, Electron, and Node dependencies only after their production responsibilities have been replaced and tested.
+
+## 🌈 8. Compatibility and test requirements
+
+At minimum, each migrated slice should have:
+
+- Unit tests for valid and invalid inputs.
+- Golden fixtures comparing TypeScript and Rust results.
+- Stable error behavior where callers depend on it.
+- Integration tests across the existing Electron/Rust boundary.
+- HTTP and WebSocket compatibility tests for the local API.
+- Permission/origin tests for protected RPC methods.
+- Transaction and signature vectors before crypto-related code changes.
+- DApp session-isolation, cookie, redirect, navigation, and popup tests.
+- Platform tests on Windows, macOS, Linux/X11, and Linux/Wayland where support is claimed.
+
+Do not use a successful compilation as evidence of behavioral compatibility.
+
+## 🌈 9. Immediate next steps
+
+The recommended first implementation PR is **Rust Backend Foundation**:
+
+1. Add the workspace skeleton.
+2. Add a minimal Rust backend executable.
+3. Add the Electron process supervisor.
+4. Implement a versioned NDJSON health handshake.
+5. Add lifecycle and protocol tests.
+6. Add CI checks for the Rust workspace.
+7. Document how to run the existing Electron application with the backend enabled.
+
+In parallel, a separate small POC can test **Slint + Wry child WebView integration** without changing the production DApp window yet.
+
+The first UI migration target remains the DApp Frame because its application-owned React shell is small and separate from the remote website. The primary POC risk is not drawing the shell; it is reproducing Electron BrowserView's session isolation and request controls with a native WebView.
+
+## 🌈 10. Source map
+
+Repository sources reviewed:
+
+- [Main process entry](../main/index.ts)
+- [Package and build configuration](../package.json)
+- [Local API startup](../main/api/index.ts)
+- [HTTP RPC handler](../main/api/http.ts)
+- [WebSocket RPC handler](../main/api/ws.ts)
+- [Protected RPC method list](../main/api/protectedMethods.ts)
+- [Payload validation](../main/api/validPayload.ts)
+- [Accounts](../main/accounts/index.ts)
+- [Signers](../main/signers/index.ts)
+- [Provider](../main/provider/index.ts)
+- [Transaction logic](../main/transaction/index.ts)
+- [Request domain helpers](../resources/domain/request/index.ts)
+- [Signer domain helpers](../resources/domain/signer/index.ts)
+- [Transaction domain helpers](../resources/domain/transaction/index.ts)
+- [Balance domain helpers](../resources/domain/balance/index.ts)
+- [Number utilities](../resources/utils/numbers.ts)
+- [Window manager](../main/windows/index.ts)
+- [Window creation and external links](../main/windows/window.ts)
+- [DApp frame manager](../main/windows/frames/index.ts)
+- [DApp frame instance](../main/windows/frames/frameInstances.ts)
+- [DApp WebView/session management](../main/windows/frames/viewInstances.ts)
+- [DApp React shell](../app/dapp/App.js)
+- [Onboard React shell](../app/onboard/App/index.jsx)
+- [Notify React shell](../app/notify/App/index.jsx)
+
+External technical references:
+
+- [Slint Rust documentation](https://docs.slint.dev/latest/docs/rust/slint/)
+- [Slint native window handle](https://docs.slint.dev/latest/docs/rust/slint/struct.Window.html)
+- [Wry WebViewBuilder documentation](https://docs.rs/wry/latest/wry/struct.WebViewBuilder.html)
+- [Wry platform considerations](https://docs.rs/wry/latest/wry/)
+
+---
+
+🌈 **This document records findings and a proposed migration strategy. It does not claim that the Rust backend, Slint window, Wry WebView, or any migrated module has already been implemented.**
