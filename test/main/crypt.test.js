@@ -1,4 +1,4 @@
-const { stringToKey } = require('../../../main/crypt')
+const { stringToKey } = require('../../main/crypt')
 
 describe('main/crypt stringToKey compatibility', () => {
   it('preserves the existing signer fingerprint bytes for strings', () => {
