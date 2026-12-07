@@ -1,6 +1,7 @@
 import { randomInt } from 'crypto'
 import { addHexPrefix, intToHex, stripHexPrefix } from '@ethereumjs/util'
 import { getAddress as getChecksumAddress } from '@ethersproject/address'
+import { frameDomainNative } from '../domain/native'
 
 const weiToGwei = (wei: number) => wei / 1e9
 const weiToHex = (wei: number) => addHexPrefix(wei.toString(16))
@@ -75,10 +76,12 @@ const matchFilter = (filter = '', properties: string[] = []) => {
   const filterItems = filter.split(' ')
   const matchableProperties = properties.filter((prop) => !!prop).map((prop) => prop.toLowerCase())
 
-  return filterItems.every((item = '') => {
-    const matchCriteria = item.toLowerCase()
-    return matchableProperties.some((prop) => prop.includes(matchCriteria))
-  })
+  return frameDomainNative
+    ? frameDomainNative.matchFilter(filter.toLowerCase(), matchableProperties)
+    : filterItems.every((item = '') => {
+        const matchCriteria = item.toLowerCase()
+        return matchableProperties.some((prop) => prop.includes(matchCriteria))
+      })
 }
 
 function getAddress(address: Address) {
@@ -92,8 +95,11 @@ function getAddress(address: Address) {
     return lowerCaseAddress
   }
 }
+
 function isNonZeroHex(hex: string) {
-  return !!hex && !['0x', '0x0'].includes(hex)
+  return frameDomainNative
+    ? frameDomainNative.isNonZeroHex(hex)
+    : !!hex && !['0x', '0x0'].includes(hex)
 }
 
 export {

@@ -1,5 +1,5 @@
 import BigNumber from 'bignumber.js'
-import { sortByTotalValue as byTotalValue, createBalance } from '../../../../resources/domain/balance'
+import { sortByTotalValue as byTotalValue, createBalance, isNativeCurrency, toTokenId } from '../../../../resources/domain/balance'
 
 describe('#createBalance', () => {
   it('creates a balance with an unknown price when no quote is available', () => {
@@ -66,5 +66,36 @@ describe('#sortByTotalValue', () => {
     const sortedValues = unsorted.sort(byTotalValue)
 
     expect(sortedValues).toStrictEqual([bal2, bal4, bal1, bal3])
+  })
+})
+
+describe('#isNativeCurrency and #toTokenId', () => {
+  it('recognizes only the exact native currency sentinel', () => {
+    expect(isNativeCurrency('0x0000000000000000000000000000000000000000')).toBe(true)
+    expect(isNativeCurrency('0x0000000000000000000000000000000000000001')).toBe(false)
+  })
+
+  it('builds lowercase token ids without changing the chain id', () => {
+    expect(toTokenId({ chainId: 10, address: '0xAbCd' })).toBe('10:0xabcd')
+  })
+})
+
+describe('exact decimal ordering', () => {
+  const makeComparableBalance = (totalValue, balance = 0, decimals = 0) => ({
+    totalValue: BigNumber(totalValue),
+    balance,
+    decimals
+  })
+
+  it('does not collapse values above JavaScript safe integer precision', () => {
+    const lower = makeComparableBalance('9007199254740992')
+    const higher = makeComparableBalance('9007199254740993')
+    expect([lower, higher].sort(byTotalValue)).toStrictEqual([higher, lower])
+  })
+
+  it('uses the exact shifted token balance as a tie breaker', () => {
+    const lower = makeComparableBalance('5', '1000000000000000001', 18)
+    const higher = makeComparableBalance('5', '1000000000000000002', 18)
+    expect([lower, higher].sort(byTotalValue)).toStrictEqual([higher, lower])
   })
 })

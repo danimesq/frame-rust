@@ -6,6 +6,8 @@ members = [
   "crates/frame-request-core",
   "crates/frame-request-native",
   "crates/frame-signer-core",
-  "crates/frame-signer-native"
+  "crates/frame-signer-native",
+  "crates/frame-domain-core",
+  "crates/frame-domain-native"
 ]
 resolver = "2"

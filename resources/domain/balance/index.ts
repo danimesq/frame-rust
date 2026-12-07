@@ -1,6 +1,7 @@
 import BigNumber from 'bignumber.js'
 
 import { NATIVE_CURRENCY } from '../../constants'
+import { frameDomainNative } from '../native'
 
 import type { WithTokenId, Balance, Rate } from '../../../main/store/state'
 
@@ -54,6 +55,16 @@ export function createBalance(rawBalance: Balance, quote?: Rate): DisplayedBalan
 }
 
 export const sortByTotalValue = (a: DisplayedBalance, b: DisplayedBalance) => {
+  if (frameDomainNative) {
+    // Keep BigNumber arithmetic in JS, then compare its exact decimal strings in Rust.
+    return frameDomainNative.compareBalanceSort(
+      a.totalValue.toFixed(),
+      b.totalValue.toFixed(),
+      BigNumber(a.balance || 0).shiftedBy(-a.decimals).toFixed(),
+      BigNumber(b.balance || 0).shiftedBy(-b.decimals).toFixed()
+    )
+  }
+
   const difference = b.totalValue.minus(a.totalValue)
   if (!difference.isZero()) {
     return difference
@@ -65,10 +76,14 @@ export const sortByTotalValue = (a: DisplayedBalance, b: DisplayedBalance) => {
 }
 
 export function isNativeCurrency(address: string) {
-  return address === NATIVE_CURRENCY
+  return frameDomainNative
+    ? frameDomainNative.isNativeCurrency(address, NATIVE_CURRENCY)
+    : address === NATIVE_CURRENCY
 }
 
 export function toTokenId(token: WithTokenId) {
   const { chainId, address } = token
-  return `${chainId}:${address.toLowerCase()}`
+  return frameDomainNative
+    ? frameDomainNative.makeTokenId(`${chainId}`, address.toLowerCase())
+    : `${chainId}:${address.toLowerCase()}`
 }

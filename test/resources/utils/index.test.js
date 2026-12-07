@@ -1,4 +1,4 @@
-import { matchFilter, getAddress } from '../../../resources/utils'
+import { matchFilter, getAddress, isNonZeroHex } from '../../../resources/utils'
 
 describe('#matchFilter', () => {
   it('matches if the entire filter matches a single property', () => {
@@ -76,5 +76,19 @@ describe('#getAddress', () => {
     expect(getAddress('0x81aa3e376ea6e4b238a213324220C1a515031D12')).toBe(
       '0x81aA3e376ea6e4b238a213324220c1A515031D12'
     )
+  })
+})
+
+describe('#isNonZeroHex', () => {
+  it('rejects empty and canonical zero hex values only', () => {
+    expect(isNonZeroHex('')).toBe(false)
+    expect(isNonZeroHex('0x')).toBe(false)
+    expect(isNonZeroHex('0x0')).toBe(false)
+  })
+
+  it('accepts other nonempty values without normalizing them', () => {
+    expect(isNonZeroHex('0x00')).toBe(true)
+    expect(isNonZeroHex('0X0')).toBe(true)
+    expect(isNonZeroHex('0x1')).toBe(true)
   })
 })
