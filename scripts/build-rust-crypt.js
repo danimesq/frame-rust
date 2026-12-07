@@ -19,6 +19,11 @@ const addons = [
     package: 'frame-api-native',
     binary: 'frame_api_native',
     outputDir: path.join(root, 'compiled', 'main', 'api')
+  },
+  {
+    package: 'frame-request-native',
+    binary: 'frame_request_native',
+    outputDir: path.join(root, 'compiled', 'resources', 'domain', 'request')
   }
 ]
 
