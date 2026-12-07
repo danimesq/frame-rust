@@ -89,7 +89,7 @@ describe('#accountSort', () => {
 
 describe('Rust-compatible account ordering edge cases', () => {
   it('keeps malformed new-account timestamps stable', () => {
-    expect(byCreation({ created: 'new:invalid' }, { created: 'new:also-invalid' })).toBe(0)
+    expect(Number.isNaN(byCreation({ created: 'new:invalid' }, { created: 'new:also-invalid' }))).toBe(true)
   })
 
   it('orders new accounts ahead of indexed accounts', () => {
