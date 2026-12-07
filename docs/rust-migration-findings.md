@@ -1,7 +1,7 @@
 # 🌈 Frame Rust Migration: Repository Findings and Incremental Plan
 
-> 🌈 **Status:** incremental migration record; signer fingerprint, JSON-RPC validation, request-domain classification, and signer-domain rules now have Rust implementations  
-> 🌈 **Repository snapshot reviewed:** `danimesq/frame-rust`, branch `develop`, commit `dac4378979fe1f490f4d0bf141dc19c201d2cb58`  
+> 🌈 **Status:** incremental migration record; four earlier slices are merged, and this branch adds five more compatibility-preserving domain/helper migrations  
+> 🌈 **Repository snapshot reviewed:** `danimesq/frame-rust`, `develop` baseline at merge commit `6e29e0daf17f1d74c32af7e0e814d6b33793880b`  
 > 🌈 **Scope:** findings from the initial Rust-backend migration review, implemented migration slices, and proposed follow-up work. Implemented behavior and proposals are labeled separately.
 
 ## 🌈 1. Executive summary
@@ -346,7 +346,7 @@ Do not use a successful compilation as evidence of behavioral compatibility.
 
 ## 🌈 9. Next steps after the first native module
 
-The signer fingerprint, JSON-RPC payload validator, and request-domain rules are now the first three small JS-to-Rust slices. The broader backend and UI migrations remain incremental follow-up work:
+The signer fingerprint, JSON-RPC payload validator, request-domain rules, and signer-domain rules are the first four merged JS-to-Rust slices. This fifth migration package adds five more deterministic domain/helper groups; the broader backend and UI migrations remain incremental follow-up work:
 
 1. Define the versioned Electron/Rust protocol and its lifecycle contract.
 2. Add a supervised Rust backend process for stateful services that should not live inside the Electron process.
@@ -426,7 +426,66 @@ The migration does not change signer device discovery, device connection, key de
 
 Coverage includes Rust unit tests, expanded Jest tests for all public helpers, and a direct native-addon test that loads the compiled `.node` file so the check cannot pass through the JavaScript fallback. CI runs the new native test through the existing `test:rust-native` script.
 
-## 🌈 14. Source map
+## 🌈 14. Fifth migration package, part 1: account-domain rules
+
+This package moves the deterministic account helpers in resources/domain/account/index.ts into the shared Rust domain core.
+
+- Address comparison receives strings that JavaScript has already lowercased. This keeps JavaScript's Unicode-aware casing behavior at the boundary while Rust performs exact equality.
+- Account creation ordering moves to Rust. It preserves the legacy priority for new accounts, descending timestamp ordering within that group, and descending block ordering for indexed accounts.
+- The Rust comparator follows JavaScript parseInt prefix behavior for decimal and 0x-prefixed values. It returns the raw numeric difference, including NaN for malformed values, because Array.sort treats a NaN comparator result as zero.
+- Default account-name generation remains in TypeScript because it depends on the existing signer display helper.
+
+The TypeScript exports and the original Signer/Account objects remain unchanged. When the addon is unavailable, the original TypeScript implementation remains active.
+
+## 🌈 15. Fifth migration package, part 2: balance-domain rules
+
+This package moves three deterministic balance helpers while deliberately leaving monetary display formatting in JavaScript.
+
+- Balance ordering moves to Rust. JavaScript passes BigNumber values as exact decimal strings using toFixed; Rust compares the decimal strings without converting them to f64.
+- The existing order remains descending total value, then descending token balance. NaN subtraction results stop comparison before the secondary balance tie-breaker, matching the prior BigNumber behavior.
+- Native-currency sentinel matching and Token ID construction move to Rust. Address lowercasing and chain ID string conversion remain in JavaScript at the input boundary.
+- Balance creation, arithmetic, rounding, Intl.NumberFormat presentation, USD formatting, and display-value generation stay in TypeScript. No token amount or currency value is converted through a floating-point Rust representation.
+
+This boundary intentionally prioritizes exact display and financial precision over maximizing the number of lines moved.
+
+## 🌈 16. Fifth migration package, part 3: transaction type classification
+
+The transaction helper typeSupportsBaseFee now uses the Rust implementation of the legacy parseInt(type || '0') === 2 rule. usesBaseFee delegates through the same migrated function.
+
+normalizeChainId remains in TypeScript. It combines ethereumjs hex validation, JavaScript Number coercion, and Number.toString(16) formatting across string and numeric inputs. Moving that conversion without an exhaustive compatibility contract could change accepted values or precision. Existing behavior and error messages are therefore retained on the JS side.
+
+No transaction signing, gas calculation, fee selection, submission, or RPC dispatch behavior is changed.
+
+## 🌈 17. Fifth migration package, part 4: network helpers
+
+The shared Rust core now implements the boolean network rules used by resources/utils/chains.ts:
+
+- isNetworkConnected combines the primary and secondary connected states.
+- isNetworkEnabled returns the network enabled flag.
+- chainUsesOptimismFees recognizes the existing seven configured chain IDs.
+
+The TypeScript wrapper dispatches to Rust only when the connection states have the expected boolean shape. Missing or incomplete connection objects retain the original JavaScript short-circuit behavior. The chain list and returned booleans remain unchanged.
+
+## 🌈 18. Fifth migration package, part 5: text and hex utilities
+
+Two deterministic helpers in resources/utils/index.ts now use Rust:
+
+- matchFilter performs the existing space-separated, all-terms-must-match-any-property search. JavaScript lowercases the filter and truthy properties before calling Rust, preserving JavaScript Unicode casing at the boundary and the original literal-space splitting behavior.
+- isNonZeroHex rejects only an empty value, 0x, and 0x0. It does not normalize case or validate arbitrary hexadecimal syntax, matching the original helper exactly.
+
+Other generic utilities, address checksumming, random generation, debounce behavior, and numeric conversions remain in TypeScript.
+
+## 🌈 18.1 Shared native integration and validation
+
+All five groups use one reusable frame-domain-core Rust library and one frame-domain-native N-API adapter. The compiled addon is placed at compiled/resources/domain/frame_domain_native.node and included in Electron Builder's ASAR unpack configuration.
+
+The TypeScript modules share resources/domain/native.ts to load the addon optionally. Native-load failures keep the existing JavaScript fallbacks available. The build script includes the shared addon in the normal platform build, including the existing universal macOS path.
+
+Coverage includes Rust unit tests for each group, expanded Jest tests through the existing public TypeScript modules, and scripts/test-rust-domain.js, which loads the .node binary directly so the native checks cannot pass through JavaScript fallbacks. The Cargo workspace test and native compatibility test scripts include the new crate and addon.
+
+The authoring environment does not include a Rust toolchain. Cargo compilation and execution of the native binary must therefore be confirmed by GitHub Actions; this document does not claim local Cargo validation.
+
+## 🌈 19. Source map
 
 Repository sources reviewed:
 
@@ -443,6 +502,9 @@ Repository sources reviewed:
 - [Transaction logic](../main/transaction/index.ts)
 - [Request domain helpers](../resources/domain/request/index.ts)
 - [Signer domain helpers](../resources/domain/signer/index.ts)
+- [Account domain helpers](../resources/domain/account/index.ts)
+- [Balance domain helpers](../resources/domain/balance/index.ts)
+- [Shared Rust domain addon loader](../resources/domain/native.ts)
 - [Transaction domain helpers](../resources/domain/transaction/index.ts)
 - [Balance domain helpers](../resources/domain/balance/index.ts)
 - [Number utilities](../resources/utils/numbers.ts)
@@ -459,6 +521,11 @@ Repository sources reviewed:
 - [Reusable Rust signer-domain rules](../rust/crates/frame-signer-core/src/lib.rs)
 - [Rust N-API signer adapter](../rust/crates/frame-signer-native/src/lib.rs)
 - [Native signer-domain compatibility test](../scripts/test-rust-signer.js)
+- [Shared reusable Rust domain core](../rust/crates/frame-domain-core/src/lib.rs)
+- [Shared Rust N-API domain adapter](../rust/crates/frame-domain-native/src/lib.rs)
+- [Five-domain native compatibility test](../scripts/test-rust-domain.js)
+- [Network utility helpers](../resources/utils/chains.ts)
+- [Text and hex utility helpers](../resources/utils/index.ts)
 - [Window manager](../main/windows/index.ts)
 - [Window creation and external links](../main/windows/window.ts)
 - [DApp frame manager](../main/windows/frames/index.ts)
@@ -477,4 +544,4 @@ External technical references:
 
 ---
 
-🌈 **Implementation status:** the signer fingerprint, JSON-RPC payload validator, request-domain rules, and signer-domain rules are implemented in Rust behind separate N-API addons, with JavaScript compatibility fallbacks. The separate Rust backend process, Slint window, and Wry WebView remain proposed work and are not claimed to be implemented.
+🌈 **Implementation status:** the signer fingerprint, JSON-RPC payload validator, request-domain rules, and signer-domain rules use their existing Rust crates and N-API addons. This branch adds five further groups (account, balance, transaction-type, network, and text/hex helpers) behind one shared Rust domain core and addon, with TypeScript fallbacks. Monetary display formatting and Chain ID normalization remain in JavaScript. The separate Rust backend process, Slint window, and Wry WebView remain proposed work and are not claimed to be implemented.
