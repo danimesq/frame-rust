@@ -81,15 +81,21 @@ describe('#isNativeCurrency and #toTokenId', () => {
 })
 
 describe('exact decimal ordering', () => {
+  const makeComparableBalance = (totalValue, balance = 0, decimals = 0) => ({
+    totalValue: BigNumber(totalValue),
+    balance,
+    decimals
+  })
+
   it('does not collapse values above JavaScript safe integer precision', () => {
-    const lower = mockBalance('9007199254740992')
-    const higher = mockBalance('9007199254740993')
+    const lower = makeComparableBalance('9007199254740992')
+    const higher = makeComparableBalance('9007199254740993')
     expect([lower, higher].sort(byTotalValue)).toStrictEqual([higher, lower])
   })
 
   it('uses the exact shifted token balance as a tie breaker', () => {
-    const lower = mockBalance('5', '1000000000000000001', 18)
-    const higher = mockBalance('5', '1000000000000000002', 18)
+    const lower = makeComparableBalance('5', '1000000000000000001', 18)
+    const higher = makeComparableBalance('5', '1000000000000000002', 18)
     expect([lower, higher].sort(byTotalValue)).toStrictEqual([higher, lower])
   })
 })
