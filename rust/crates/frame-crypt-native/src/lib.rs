@@ -38,25 +38,19 @@ mod tests {
 
     #[test]
     fn preserves_existing_signer_fingerprint_format() {
-        assert_eq!(
-            legacy_string_to_key_bytes("0x1234").as_slice(),
-            b"5a0737e8cbcfa24dcc118b0ab1e6d98b"
-        );
+        let expected: &[u8] = b"5a0737e8cbcfa24dcc118b0ab1e6d98b";
+        assert_eq!(legacy_string_to_key_bytes("0x1234").as_slice(), expected);
     }
 
     #[test]
     fn preserves_utf8_input_behavior() {
-        assert_eq!(
-            legacy_string_to_key_bytes("Perla 🌈").as_slice(),
-            b"233adf1157f51f76ecf02f72ce50c246"
-        );
+        let expected: &[u8] = b"233adf1157f51f76ecf02f72ce50c246";
+        assert_eq!(legacy_string_to_key_bytes("Perla 🌈").as_slice(), expected);
     }
 
     #[test]
     fn preserves_empty_input_behavior() {
-        assert_eq!(
-            legacy_string_to_key_bytes("").as_slice(),
-            b"e3b0c44298fc1c149afbf4c8996fb924"
-        );
+        let expected: &[u8] = b"e3b0c44298fc1c149afbf4c8996fb924";
+        assert_eq!(legacy_string_to_key_bytes("").as_slice(), expected);
     }
 }
