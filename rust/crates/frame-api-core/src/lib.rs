@@ -50,7 +50,7 @@ fn validate_payload_object(payload: &Map<String, Value>) -> bool {
 fn is_javascript_falsy(value: &Value) -> bool {
     match value {
         Value::Null => true,
-        Value::Bool(value) => !value,
+        Value::Bool(value) => !*value,
         Value::Number(number) => number.as_f64() == Some(0.0),
         Value::String(value) => value.is_empty(),
         Value::Array(_) | Value::Object(_) => false,
