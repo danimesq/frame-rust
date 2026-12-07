@@ -1,4 +1,13 @@
-import { isHardwareSigner } from '../../../../resources/domain/signer'
+import {
+  findUnavailableSigners,
+  getSignerDisplayType,
+  getSignerType,
+  isHardwareSigner,
+  isSignerReady,
+  Type
+} from '../../../../resources/domain/signer'
+
+const signer = (type, status) => ({ type, status })
 
 describe('#isHardwareSigner', () => {
   const hardwareSigners = ['lattice', 'trezor', 'ledger']
@@ -10,8 +19,7 @@ describe('#isHardwareSigner', () => {
   })
 
   it('determines the hardware type of a signer object', () => {
-    const signer = { type: 'ledger' }
-    expect(isHardwareSigner(signer)).toBe(true)
+    expect(isHardwareSigner(signer('ledger', 'ok'))).toBe(true)
   })
 
   it('handles signer types regardless of case', () => {
@@ -22,17 +30,6 @@ describe('#isHardwareSigner', () => {
     expect(isHardwareSigner('seed')).toBe(false)
   })
 })
-
-
-import {
-  findUnavailableSigners,
-  getSignerDisplayType,
-  getSignerType,
-  isSignerReady,
-  Type
-} from '../../../../resources/domain/signer'
-
-const signer = (type, status) => ({ type, status })
 
 describe('#getSignerType', () => {
   it.each([
