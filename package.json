@@ -36,7 +36,7 @@
     "format:check": "prettier --check '**/*.{yml,json,md,html,ts,js}'",
     "prod": "npm run compile && npm run bundle && npm run launch",
     "compile": "npm run copy-assets && tsc --project tsconfig.build.json && npm run build:rust-native",
-    "compile:watch": "npm run copy-assets && tsc --project tsconfig.build.json -w",
+    "compile:watch": "npm run copy-assets && npm run build:rust-native && tsc --project tsconfig.build.json -w",
     "build": "npm run compile && sleep 4 && npm run bundle && sleep 4 && electron-builder --config=build/electron-builder-standard.js",
     "copy-assets": "shx mkdir -p ./compiled/main/windows && shx cp ./main/windows/*.png ./compiled/main/windows",
     "parcel:build": "parcel build --no-autoinstall --public-url .",
