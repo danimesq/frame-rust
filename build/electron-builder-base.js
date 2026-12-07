@@ -4,7 +4,8 @@ const config = {
   files: ['compiled', 'bundle', '!compiled/main/dev'],
   asarUnpack: [
     'compiled/main/crypt/frame_crypt_native.node',
-    'compiled/main/api/frame_api_native.node'
+    'compiled/main/api/frame_api_native.node',
+    'compiled/resources/domain/request/frame_request_native.node'
   ]
 }
 
