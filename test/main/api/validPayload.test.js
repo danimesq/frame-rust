@@ -117,3 +117,29 @@ it('is not valid if params are not an array or objecvt', () => {
 
   expect(result).toBe(false)
 })
+
+
+it('preserves the legacy permissive version and id rules', () => {
+  payload.id = 0
+  payload.jsonrpc = 'legacy'
+  payload.method = ''
+  const result = validatePayload(JSON.stringify(payload))
+
+  expect(result).toStrictEqual(payload)
+})
+
+it('normalizes every falsy params value to an empty array', () => {
+  for (const params of [null, false, 0, '']) {
+    payload.params = params
+    const result = validatePayload(JSON.stringify(payload))
+
+    expect(result).toStrictEqual({ ...payload, params: [] })
+  }
+})
+
+it('falls back to JavaScript semantics for numeric JSON values outside serde_json range', () => {
+  const data = '{"id":1e400,"jsonrpc":"2.0","method":"eth_chainId","params":[]}'
+  const result = validatePayload(data)
+
+  expect(result).toStrictEqual(JSON.parse(data))
+})
