@@ -79,3 +79,17 @@ describe('#normalizeChainId', () => {
     )
   })
 })
+
+describe('JavaScript parseInt compatibility for transaction types', () => {
+  it('accepts the same numeric prefixes as parseInt', () => {
+    for (const value of ['2', '2extra', '02', '0X2']) {
+      expect(typeSupportsBaseFee(value)).toBe(true)
+    }
+  })
+
+  it('does not reinterpret binary prefixes or unrelated types', () => {
+    for (const value of ['0b10', '1', '3', '']) {
+      expect(typeSupportsBaseFee(value)).toBe(false)
+    }
+  })
+})
