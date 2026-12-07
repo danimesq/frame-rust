@@ -344,23 +344,36 @@ At minimum, each migrated slice should have:
 
 Do not use a successful compilation as evidence of behavioral compatibility.
 
-## 🌈 9. Immediate next steps
+## 🌈 9. Next steps after the first native module
 
-The recommended first implementation PR is **Rust Backend Foundation**:
+The first JS-to-Rust slice is now the signer fingerprint helper described below. The broader backend and UI migration remain incremental follow-up work:
 
-1. Add the workspace skeleton.
-2. Add a minimal Rust backend executable.
-3. Add the Electron process supervisor.
-4. Implement a versioned NDJSON health handshake.
-5. Add lifecycle and protocol tests.
-6. Add CI checks for the Rust workspace.
-7. Document how to run the existing Electron application with the backend enabled.
-
-In parallel, a separate small POC can test **Slint + Wry child WebView integration** without changing the production DApp window yet.
+1. Define the versioned Electron/Rust protocol and its lifecycle contract.
+2. Add a supervised Rust backend process for stateful services that should not live inside the Electron process.
+3. Migrate isolated domain and RPC logic with golden compatibility fixtures.
+4. Prototype **Slint + Wry child WebView integration** without replacing the production DApp window.
+5. Reproduce BrowserView's session isolation and request controls before enabling real DApp connections.
+6. Migrate additional wallet/provider services only after the contracts are stable.
 
 The first UI migration target remains the DApp Frame because its application-owned React shell is small and separate from the remote website. The primary POC risk is not drawing the shell; it is reproducing Electron BrowserView's session isolation and request controls with a native WebView.
 
-## 🌈 10. Source map
+## 🌈 10. First JavaScript-to-Rust migration: signer fingerprint
+
+The first production call path selected for migration is `main/crypt/index.js`:
+
+- `main/signers/hot/index.js` uses `crypt.stringToKey(addresses.join())` while restoring stored hot signers.
+- The function is synchronous and has a narrow input/output contract, so it can be replaced without changing the Electron IPC or wallet lifecycle.
+- The implementation now lives in `rust/crates/frame-crypt-native` and uses the existing RustCrypto `sha2` crate for SHA-256.
+- N-API-RS exposes the Rust function to the existing CommonJS module as a synchronous Node.js `Buffer`.
+- The JavaScript module loads the native addon when present and preserves the original Node.js crypto implementation as a fallback. This keeps the Electron application runnable on machines without the Rust toolchain or a built native addon.
+- The compile script copies the platform addon beside `compiled/main/crypt/index.js`; Electron Builder is configured to unpack that `.node` file from ASAR.
+- CI requires the native addon, runs Rust unit tests, and directly loads the compiled addon for compatibility checks.
+
+**Compatibility trap:** the old code takes the first 32 hexadecimal characters of SHA-256 and then calls `Buffer.from(hexText)` without an encoding. The stored signer ID therefore comes from 32 UTF-8/ASCII bytes containing hexadecimal characters, not from 16 raw digest bytes. The Rust implementation intentionally preserves this exact representation. Changing it would change persisted signer IDs.
+
+This helper is a deterministic signer-store fingerprint, **not** a password KDF and not a replacement for password-based key encryption.
+
+## 🌈 11. Source map
 
 Repository sources reviewed:
 
@@ -398,4 +411,4 @@ External technical references:
 
 ---
 
-🌈 **This document records findings and a proposed migration strategy. It does not claim that the Rust backend, Slint window, Wry WebView, or any migrated module has already been implemented.**
+🌈 **Implementation status:** the signer fingerprint helper is implemented in Rust behind an N-API addon with a JavaScript fallback. The separate Rust backend process, Slint window, and Wry WebView remain proposed work and are not claimed to be implemented.
