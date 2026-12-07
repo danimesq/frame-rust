@@ -1,6 +1,6 @@
 # 🌈 Frame Rust Migration: Repository Findings and Incremental Plan
 
-> 🌈 **Status:** incremental migration record; signer fingerprint, JSON-RPC validation, and request-domain classification now have Rust implementations  
+> 🌈 **Status:** incremental migration record; signer fingerprint, JSON-RPC validation, request-domain classification, and signer-domain rules now have Rust implementations  
 > 🌈 **Repository snapshot reviewed:** `danimesq/frame-rust`, branch `develop`, commit `dac4378979fe1f490f4d0bf141dc19c201d2cb58`  
 > 🌈 **Scope:** findings from the initial Rust-backend migration review, implemented migration slices, and proposed follow-up work. Implemented behavior and proposals are labeled separately.
 
@@ -407,7 +407,26 @@ Implementation:
 
 Coverage includes Rust unit tests, existing TypeScript-facing Jest tests for every export and edge case, and a direct native-addon test that loads the compiled `.node` file so the check cannot pass through the fallback. CI builds the addon as part of the existing Rust native build and checks it in the ASAR unpack configuration.
 
-## 🌈 13. Source map
+## 🌈 13. Fourth JavaScript-to-Rust migration: signer-domain rules
+
+The fourth isolated migration is `resources/domain/signer/index.ts`. It contains signer-type lookup, hot/hardware classification, readiness checks, and selection of unavailable hardware signers.
+
+Implementation:
+
+- `rust/crates/frame-signer-core` is a reusable, pure Rust crate with no Electron or N-API dependency.
+- `rust/crates/frame-signer-native` exposes the domain functions synchronously through N-API.
+- The existing TypeScript module retains the same exports, `Type` enum, input shapes, and return values. It prefers the Rust addon when available and preserves the original TypeScript logic as a fallback.
+- JavaScript continues to perform Unicode-aware `toLowerCase()` before hot/hardware classification. Rust compares the resulting canonical signer names, avoiding a cross-language Unicode casing change.
+- `findUnavailableSigners` passes only type and status strings to Rust. Rust returns matching indices, and TypeScript maps those indices back to the original Signer instances. Device objects are not serialized or cloned.
+- The native addon is included in the shared multi-platform build and Electron Builder's ASAR unpack list.
+
+**Compatibility rules retained:** `getSignerType` remains exact and case-sensitive for the five existing values (`ring`, `seed`, `trezor`, `ledger`, and `lattice`). Display classification treats Ring and Seed as `hot`, preserving the original type string for other signers. Hardware detection is case-insensitive for Ledger, Trezor, and Lattice. Readiness requires the exact status `ok`. Unavailable-signer filtering first checks hardware classification without case sensitivity, then uses exact type equality and excludes only signers whose status is exactly `ok`.
+
+The migration does not change signer device discovery, device connection, key derivation, address derivation, signing, transport adapters, or account state.
+
+Coverage includes Rust unit tests, expanded Jest tests for all public helpers, and a direct native-addon test that loads the compiled `.node` file so the check cannot pass through the JavaScript fallback. CI runs the new native test through the existing `test:rust-native` script.
+
+## 🌈 14. Source map
 
 Repository sources reviewed:
 
@@ -437,6 +456,9 @@ Repository sources reviewed:
 - [Reusable Rust request-domain rules](../rust/crates/frame-request-core/src/lib.rs)
 - [Rust N-API request adapter](../rust/crates/frame-request-native/src/lib.rs)
 - [Native request-domain compatibility test](../scripts/test-rust-request.js)
+- [Reusable Rust signer-domain rules](../rust/crates/frame-signer-core/src/lib.rs)
+- [Rust N-API signer adapter](../rust/crates/frame-signer-native/src/lib.rs)
+- [Native signer-domain compatibility test](../scripts/test-rust-signer.js)
 - [Window manager](../main/windows/index.ts)
 - [Window creation and external links](../main/windows/window.ts)
 - [DApp frame manager](../main/windows/frames/index.ts)
@@ -455,4 +477,4 @@ External technical references:
 
 ---
 
-🌈 **Implementation status:** the signer fingerprint, JSON-RPC payload validator, and request-domain rules are implemented in Rust behind separate N-API addons, with JavaScript compatibility fallbacks. The separate Rust backend process, Slint window, and Wry WebView remain proposed work and are not claimed to be implemented.
+🌈 **Implementation status:** the signer fingerprint, JSON-RPC payload validator, request-domain rules, and signer-domain rules are implemented in Rust behind separate N-API addons, with JavaScript compatibility fallbacks. The separate Rust backend process, Slint window, and Wry WebView remain proposed work and are not claimed to be implemented.
