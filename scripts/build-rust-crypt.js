@@ -24,6 +24,11 @@ const addons = [
     package: 'frame-request-native',
     binary: 'frame_request_native',
     outputDir: path.join(root, 'compiled', 'resources', 'domain', 'request')
+  },
+  {
+    package: 'frame-signer-native',
+    binary: 'frame_signer_native',
+    outputDir: path.join(root, 'compiled', 'resources', 'domain', 'signer')
   }
 ]
 
