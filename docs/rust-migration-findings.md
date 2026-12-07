@@ -1,6 +1,6 @@
 # 🌈 Frame Rust Migration: Repository Findings and Incremental Plan
 
-> 🌈 **Status:** incremental migration record; signer fingerprint and JSON-RPC validation now have Rust implementations  
+> 🌈 **Status:** incremental migration record; signer fingerprint, JSON-RPC validation, and request-domain classification now have Rust implementations  
 > 🌈 **Repository snapshot reviewed:** `danimesq/frame-rust`, branch `develop`, commit `dac4378979fe1f490f4d0bf141dc19c201d2cb58`  
 > 🌈 **Scope:** findings from the initial Rust-backend migration review and the follow-up window/module review. This document does not describe implemented Rust functionality.
 
@@ -346,7 +346,7 @@ Do not use a successful compilation as evidence of behavioral compatibility.
 
 ## 🌈 9. Next steps after the first native module
 
-The signer fingerprint and JSON-RPC payload validator are now the first two small JS-to-Rust slices. The broader backend and UI migrations remain incremental follow-up work:
+The signer fingerprint, JSON-RPC payload validator, and request-domain rules are now the first three small JS-to-Rust slices. The broader backend and UI migrations remain incremental follow-up work:
 
 1. Define the versioned Electron/Rust protocol and its lifecycle contract.
 2. Add a supervised Rust backend process for stateful services that should not live inside the Electron process.
@@ -391,7 +391,23 @@ Rust returns a tri-state result through N-API: accepted, rejected, or "Rust pars
 
 Compatibility coverage includes Rust unit fixtures, direct loading of the native addon (so the test cannot pass through the JavaScript fallback), and the existing Jest tests extended with the legacy permissive cases. Native builds are required in CI; a local environment without Rust can still run the Electron application through the JavaScript fallback.
 
-## 🌈 12. Source map
+## 🌈 12. Third JavaScript-to-Rust migration: request-domain rules
+
+The third isolated migration is `resources/domain/request/index.ts`. It contains deterministic request classification, cancelability rules, and the labels shown in account-request views.
+
+Implementation:
+
+- `rust/crates/frame-request-core` contains the reusable, pure Rust domain rules. It has no Electron or N-API dependency.
+- `rust/crates/frame-request-native` exposes those rules synchronously through N-API.
+- The existing TypeScript module keeps the same exports, type guards, and public value shapes. It delegates classification and title lookup to Rust when the native addon is available and retains the original rules as a fallback.
+- `getSignatureRequestClass` remains in TypeScript. It is a presentation-only transformation backed by JavaScript's Unicode casing behavior; moving it would introduce avoidable cross-language edge cases.
+- No request lifecycle, account state, signing, transaction execution, approval flow, or IPC behavior is changed.
+
+**Compatibility rules retained:** the terminal statuses that cannot be cancelled are exactly `sent`, `sending`, `verifying`, `confirming`, `confirmed`, `error`, and `declined`. Signature types remain `sign`, `signTypedData`, and `signErc20Permit`; typed-message signature types remain `signTypedData` and `signErc20Permit`; transaction classification remains an exact match for `transaction`. The account-view title map preserves its eight existing request types and labels.
+
+Coverage includes Rust unit tests, existing TypeScript-facing Jest tests for every export and edge case, and a direct native-addon test that loads the compiled `.node` file so the check cannot pass through the fallback. CI builds the addon as part of the existing Rust native build and checks it in the ASAR unpack configuration.
+
+## 🌈 13. Source map
 
 Repository sources reviewed:
 
@@ -418,6 +434,9 @@ Repository sources reviewed:
 - [Reusable Rust JSON-RPC validator](../rust/crates/frame-api-core/src/lib.rs)
 - [Rust N-API API adapter](../rust/crates/frame-api-native/src/lib.rs)
 - [Native API compatibility test](../scripts/test-rust-api.js)
+- [Reusable Rust request-domain rules](../rust/crates/frame-request-core/src/lib.rs)
+- [Rust N-API request adapter](../rust/crates/frame-request-native/src/lib.rs)
+- [Native request-domain compatibility test](../scripts/test-rust-request.js)
 - [Window manager](../main/windows/index.ts)
 - [Window creation and external links](../main/windows/window.ts)
 - [DApp frame manager](../main/windows/frames/index.ts)
@@ -436,4 +455,4 @@ External technical references:
 
 ---
 
-🌈 **Implementation status:** the signer fingerprint and JSON-RPC payload validator are implemented in Rust behind separate N-API addons, with JavaScript compatibility fallbacks. The separate Rust backend process, Slint window, and Wry WebView remain proposed work and are not claimed to be implemented.
+🌈 **Implementation status:** the signer fingerprint, JSON-RPC payload validator, and request-domain rules are implemented in Rust behind separate N-API addons, with JavaScript compatibility fallbacks. The separate Rust backend process, Slint window, and Wry WebView remain proposed work and are not claimed to be implemented.
