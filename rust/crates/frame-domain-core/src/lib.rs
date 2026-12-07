@@ -34,9 +34,12 @@ fn parse_js_int(value: Option<&str>) -> f64 {
     }
 
     if radix == 10 {
-        return format!("{sign}{valid_digits}")
-            .parse::<f64>()
-            .unwrap_or(f64::NAN);
+        let signed_digits = if sign < 0.0 {
+            format!("-{valid_digits}")
+        } else {
+            valid_digits
+        };
+        return signed_digits.parse::<f64>().unwrap_or(f64::NAN);
     }
 
     let magnitude = valid_digits.chars().fold(0.0, |current, character| {
