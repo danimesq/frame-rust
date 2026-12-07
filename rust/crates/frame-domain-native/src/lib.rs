@@ -6,7 +6,7 @@ pub fn account_has_address(lowercase_id: String, lowercase_address: String) -> b
 }
 
 #[napi(js_name = "accountSort")]
-pub fn account_sort(a_created: String, b_created: String) -> i32 {
+pub fn account_sort(a_created: String, b_created: String) -> f64 {
     frame_domain_core::compare_accounts_by_creation(&a_created, &b_created)
 }
 
