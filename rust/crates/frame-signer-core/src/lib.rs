@@ -49,7 +49,7 @@ pub fn find_unavailable_signer_indices(
         .zip(signer_statuses.iter())
         .enumerate()
         .filter_map(|(index, (signer_type, status))| {
-            if signer_type == requested_type && !is_signer_ready(status) {
+            if signer_type.as_str() == requested_type && !is_signer_ready(status) {
                 u32::try_from(index).ok()
             } else {
                 None
