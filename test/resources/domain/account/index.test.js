@@ -86,3 +86,17 @@ describe('#accountSort', () => {
     expect(sorted).toStrictEqual([acc1, acc3, acc4, acc2])
   })
 })
+
+describe('Rust-compatible account ordering edge cases', () => {
+  it('keeps malformed new-account timestamps stable', () => {
+    expect(byCreation({ created: 'new:invalid' }, { created: 'new:also-invalid' })).toBe(0)
+  })
+
+  it('orders new accounts ahead of indexed accounts', () => {
+    expect(byCreation({ created: 'new:1' }, { created: '42:999' })).toBe(-1)
+  })
+
+  it('compares hexadecimal parseInt prefixes in block keys', () => {
+    expect(byCreation({ created: '0x10:1' }, { created: '0xf:1' })).toBe(-1)
+  })
+})
