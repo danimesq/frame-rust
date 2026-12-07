@@ -1,0 +1,18 @@
+[package]
+name = "frame-crypt-native"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "GPL-3.0-only"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+napi = "=3.16.3"
+napi-derive = "=3.7.2"
+sha2 = "=0.11.3"
+
+[build-dependencies]
+napi-build = "=2.7.0"
