@@ -1,3 +1,7 @@
 [workspace]
-members = ["crates/frame-crypt-native"]
+members = [
+  "crates/frame-crypt-native",
+  "crates/frame-api-core",
+  "crates/frame-api-native"
+]
 resolver = "2"
