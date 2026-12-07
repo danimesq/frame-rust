@@ -49,20 +49,11 @@ fn parse_js_int(value: Option<&str>) -> f64 {
     sign * magnitude
 }
 
-fn compare_difference(difference: f64) -> i32 {
-    if difference.is_nan() || difference == 0.0 {
-        0
-    } else if difference > 0.0 {
-        1
-    } else {
-        -1
-    }
-}
-
 /// Compare account creation keys using the original JavaScript ordering rules.
 /// A new account sorts before indexed accounts; within the new group the
 /// timestamp is descending. Indexed accounts compare only their block number.
-pub fn compare_accounts_by_creation(a_created: &str, b_created: &str) -> i32 {
+/// The raw numeric difference is returned, including NaN for malformed keys.
+pub fn compare_accounts_by_creation(a_created: &str, b_created: &str) -> f64 {
     let mut a_parts = a_created.split(':');
     let mut b_parts = b_created.split(':');
     let a_block = a_parts.next().unwrap_or("");
@@ -77,10 +68,10 @@ pub fn compare_accounts_by_creation(a_created: &str, b_created: &str) -> i32 {
         return 1;
     }
     if a_block == "new" && b_block == "new" {
-        return compare_difference(b_local - a_local);
+        return b_local - a_local;
     }
 
-    compare_difference(parse_js_int(Some(b_block)) - parse_js_int(Some(a_block)))
+    parse_js_int(Some(b_block)) - parse_js_int(Some(a_block))
 }
 
 /// Compare two already-normalized address strings.
@@ -314,7 +305,7 @@ mod tests {
 
     #[test]
     fn treats_nan_account_timestamps_as_equal() {
-        assert_eq!(compare_accounts_by_creation("new:invalid", "new:also-invalid"), 0);
+        assert!(compare_accounts_by_creation("new:invalid", "new:also-invalid").is_nan());
     }
 
     #[test]
