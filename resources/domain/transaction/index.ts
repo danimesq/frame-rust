@@ -1,5 +1,6 @@
 import { JsonTx } from '@ethereumjs/tx'
 import { addHexPrefix, isHexString } from '@ethereumjs/util'
+import { frameDomainNative } from '../native'
 
 export enum GasFeesSource {
   Dapp = 'Dapp',
@@ -18,7 +19,9 @@ export interface TransactionData extends Omit<JsonTx, 'chainId' | 'type'> {
 }
 
 export function typeSupportsBaseFee(type: string) {
-  return parseInt(type || '0') === 2
+  return frameDomainNative
+    ? frameDomainNative.typeSupportsBaseFee(type || '0')
+    : parseInt(type || '0') === 2
 }
 
 export function usesBaseFee(rawTx: TransactionData) {
@@ -34,6 +37,8 @@ function parseChainId(chainId: string) {
 }
 
 // TODO: move this into requests parsing module
+// Chain ID conversion remains in JS because ethers/ethereumjs accept a wider
+// set of JS numeric forms; keeping that boundary avoids float/hex drift.
 export function normalizeChainId(tx: RPC.SendTransaction.TxParams, targetChain?: number) {
   if (!tx.chainId) return tx
 
