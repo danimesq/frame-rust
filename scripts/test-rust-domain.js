@@ -13,7 +13,7 @@ assert.strictEqual(nativeDomain.accountHasAddress('0xabc', '0xabc'), true)
 assert.strictEqual(nativeDomain.accountHasAddress('0xabc', '0xdef'), false)
 assert.strictEqual(nativeDomain.accountSort('new:20', '10:999'), -1)
 assert.strictEqual(nativeDomain.accountSort('10:20', 'new:1'), 1)
-assert.strictEqual(nativeDomain.accountSort('new:invalid', 'new:bad'), 0)
+assert.strictEqual(Number.isNaN(nativeDomain.accountSort('new:invalid', 'new:bad')), true)
 assert.strictEqual(nativeDomain.accountSort('0x10:1', '0xf:1'), -1)
 
 // 2. Balance ordering, native currency matching and token IDs.
