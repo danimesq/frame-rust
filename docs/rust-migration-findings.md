@@ -1,6 +1,6 @@
 # 🌈 Frame Rust Migration: Repository Findings and Incremental Plan
 
-> 🌈 **Status:** architecture reconnaissance and migration proposal  
+> 🌈 **Status:** incremental migration record; signer fingerprint and JSON-RPC validation now have Rust implementations  
 > 🌈 **Repository snapshot reviewed:** `danimesq/frame-rust`, branch `develop`, commit `dac4378979fe1f490f4d0bf141dc19c201d2cb58`  
 > 🌈 **Scope:** findings from the initial Rust-backend migration review and the follow-up window/module review. This document does not describe implemented Rust functionality.
 
@@ -344,23 +344,54 @@ At minimum, each migrated slice should have:
 
 Do not use a successful compilation as evidence of behavioral compatibility.
 
-## 🌈 9. Immediate next steps
+## 🌈 9. Next steps after the first native module
 
-The recommended first implementation PR is **Rust Backend Foundation**:
+The signer fingerprint and JSON-RPC payload validator are now the first two small JS-to-Rust slices. The broader backend and UI migrations remain incremental follow-up work:
 
-1. Add the workspace skeleton.
-2. Add a minimal Rust backend executable.
-3. Add the Electron process supervisor.
-4. Implement a versioned NDJSON health handshake.
-5. Add lifecycle and protocol tests.
-6. Add CI checks for the Rust workspace.
-7. Document how to run the existing Electron application with the backend enabled.
-
-In parallel, a separate small POC can test **Slint + Wry child WebView integration** without changing the production DApp window yet.
+1. Define the versioned Electron/Rust protocol and its lifecycle contract.
+2. Add a supervised Rust backend process for stateful services that should not live inside the Electron process.
+3. Migrate isolated domain and RPC logic with golden compatibility fixtures.
+4. Prototype **Slint + Wry child WebView integration** without replacing the production DApp window.
+5. Reproduce BrowserView's session isolation and request controls before enabling real DApp connections.
+6. Migrate additional wallet/provider services only after the contracts are stable.
 
 The first UI migration target remains the DApp Frame because its application-owned React shell is small and separate from the remote website. The primary POC risk is not drawing the shell; it is reproducing Electron BrowserView's session isolation and request controls with a native WebView.
 
-## 🌈 10. Source map
+## 🌈 10. First JavaScript-to-Rust migration: signer fingerprint
+
+The first production call path selected for migration is `main/crypt/index.js`:
+
+- `main/signers/hot/index.js` uses `crypt.stringToKey(addresses.join())` while restoring stored hot signers.
+- The function is synchronous and has a narrow input/output contract, so it can be replaced without changing the Electron IPC or wallet lifecycle.
+- The implementation now lives in `rust/crates/frame-crypt-native` and uses the existing RustCrypto `sha2` crate for SHA-256.
+- N-API-RS exposes the Rust function to the existing CommonJS module as a synchronous Node.js `Buffer`.
+- The JavaScript module loads the native addon when present and preserves the original Node.js crypto implementation as a fallback. This keeps the Electron application runnable on machines without the Rust toolchain or a built native addon.
+- The compile script copies the platform addon beside `compiled/main/crypt/index.js`; Electron Builder is configured to unpack that `.node` file from ASAR.
+- CI requires the native addon, runs Rust unit tests, and directly loads the compiled addon for compatibility checks.
+
+**Compatibility trap:** the old code takes the first 32 hexadecimal characters of SHA-256 and then calls `Buffer.from(hexText)` without an encoding. The stored signer ID therefore comes from 32 UTF-8/ASCII bytes containing hexadecimal characters, not from 16 raw digest bytes. The Rust implementation intentionally preserves this exact representation. Changing it would change persisted signer IDs.
+
+This helper is a deterministic signer-store fingerprint, **not** a password KDF and not a replacement for password-based key encryption.
+
+## 🌈 11. Second JavaScript-to-Rust migration: JSON-RPC payload validation
+
+The next isolated production path is `main/api/validPayload.ts`, shared by both the local HTTP and WebSocket RPC handlers.
+
+Implementation:
+
+- `rust/crates/frame-api-core` is a reusable, ordinary Rust library. It validates the JSON-RPC request envelope from raw JSON text and has no N-API or Electron dependency.
+- `rust/crates/frame-api-native` is a small N-API adapter that exposes the core validator synchronously to Node.js.
+- `main/api/validPayload.ts` keeps its existing TypeScript function signature and return shape. It parses with JavaScript first, asks Rust to validate the same source text, and normalizes falsy/missing `params` to an empty array.
+- If the addon is missing, cannot load, or Rust's JSON parser cannot represent an input that JavaScript has already accepted, the original JavaScript validation remains the fallback.
+- The HTTP and WebSocket handlers keep importing the same `validPayload` function. No socket lifecycle, provider dispatch, origin handling, permission logic, or Electron IPC contract changes.
+
+**Compatibility rules retained:** `id` may be a string or number; `jsonrpc` and `method` must be strings, but `jsonrpc` is not tightened to exactly `"2.0"`; missing or falsy `params` becomes `[]`; arrays and objects are accepted; truthy scalar `params` values are rejected. These are the existing Frame rules, even where they are more permissive than a strict JSON-RPC schema.
+
+Rust returns a tri-state result through N-API: accepted, rejected, or "Rust parser could not parse this input". The third state is important because JavaScript's `JSON.parse` accepts some numeric values (for example, values that become `Infinity`) that `serde_json` cannot represent as a normal JSON number. It triggers the existing JavaScript validator instead of incorrectly rejecting a payload.
+
+Compatibility coverage includes Rust unit fixtures, direct loading of the native addon (so the test cannot pass through the JavaScript fallback), and the existing Jest tests extended with the legacy permissive cases. Native builds are required in CI; a local environment without Rust can still run the Electron application through the JavaScript fallback.
+
+## 🌈 12. Source map
 
 Repository sources reviewed:
 
@@ -380,6 +411,13 @@ Repository sources reviewed:
 - [Transaction domain helpers](../resources/domain/transaction/index.ts)
 - [Balance domain helpers](../resources/domain/balance/index.ts)
 - [Number utilities](../resources/utils/numbers.ts)
+- [Legacy signer fingerprint wrapper](../main/crypt/index.js)
+- [Rust N-API crypt implementation](../rust/crates/frame-crypt-native/src/lib.rs)
+- [Rust addon build script](../scripts/build-rust-crypt.js)
+- [Native addon compatibility test](../scripts/test-rust-crypt.js)
+- [Reusable Rust JSON-RPC validator](../rust/crates/frame-api-core/src/lib.rs)
+- [Rust N-API API adapter](../rust/crates/frame-api-native/src/lib.rs)
+- [Native API compatibility test](../scripts/test-rust-api.js)
 - [Window manager](../main/windows/index.ts)
 - [Window creation and external links](../main/windows/window.ts)
 - [DApp frame manager](../main/windows/frames/index.ts)
@@ -398,4 +436,4 @@ External technical references:
 
 ---
 
-🌈 **This document records findings and a proposed migration strategy. It does not claim that the Rust backend, Slint window, Wry WebView, or any migrated module has already been implemented.**
+🌈 **Implementation status:** the signer fingerprint and JSON-RPC payload validator are implemented in Rust behind separate N-API addons, with JavaScript compatibility fallbacks. The separate Rust backend process, Slint window, and Wry WebView remain proposed work and are not claimed to be implemented.

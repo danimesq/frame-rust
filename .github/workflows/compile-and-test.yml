@@ -11,9 +11,12 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      FRAME_REQUIRE_RUST_NATIVE: '1'
 
     steps:
       - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-node@v4
         with:
           node-version: 18.12.1
@@ -29,5 +32,7 @@ jobs:
           sudo apt update -y
           sudo apt install -y libudev-dev
       - run: npm run setup:ci
+      - run: npm run test:rust
       - run: npm run compile
       - run: npm run test:unit
+      - run: npm run test:rust-native
