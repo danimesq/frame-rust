@@ -19,7 +19,11 @@ export const isDefaultAccountName = ({ name, lastSignerType }: Account) =>
 export const getDefaultAccountName = (type: string) => `${getSignerDisplayType(type)} account`
 
 export function accountSort(a: Account, b: Account) {
-  if (frameDomainNative) {
+  if (
+    frameDomainNative &&
+    typeof a.created === 'string' &&
+    typeof b.created === 'string'
+  ) {
     return frameDomainNative.accountSort(a.created, b.created)
   }
 
