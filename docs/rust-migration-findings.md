@@ -2,7 +2,7 @@
 
 > 🌈 **Status:** incremental migration record; signer fingerprint, JSON-RPC validation, and request-domain classification now have Rust implementations  
 > 🌈 **Repository snapshot reviewed:** `danimesq/frame-rust`, branch `develop`, commit `dac4378979fe1f490f4d0bf141dc19c201d2cb58`  
-> 🌈 **Scope:** findings from the initial Rust-backend migration review and the follow-up window/module review. This document does not describe implemented Rust functionality.
+> 🌈 **Scope:** findings from the initial Rust-backend migration review, implemented migration slices, and proposed follow-up work. Implemented behavior and proposals are labeled separately.
 
 ## 🌈 1. Executive summary
 
