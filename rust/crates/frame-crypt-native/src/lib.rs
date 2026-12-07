@@ -15,8 +15,9 @@ fn legacy_string_to_key_bytes(pass: &str) -> Vec<u8> {
     let mut output = Vec::with_capacity(32);
 
     for byte in digest.iter().take(16) {
-        output.push(HEX[(byte >> 4) as usize]);
-        output.push(HEX[(byte & 0x0f) as usize]);
+        let value = *byte;
+        output.push(HEX[(value >> 4) as usize]);
+        output.push(HEX[(value & 0x0f) as usize]);
     }
 
     output
@@ -38,7 +39,7 @@ mod tests {
     #[test]
     fn preserves_existing_signer_fingerprint_format() {
         assert_eq!(
-            legacy_string_to_key_bytes("0x1234"),
+            legacy_string_to_key_bytes("0x1234").as_slice(),
             b"5a0737e8cbcfa24dcc118b0ab1e6d98b"
         );
     }
@@ -46,7 +47,7 @@ mod tests {
     #[test]
     fn preserves_utf8_input_behavior() {
         assert_eq!(
-            legacy_string_to_key_bytes("Perla 🌈"),
+            legacy_string_to_key_bytes("Perla 🌈").as_slice(),
             b"233adf1157f51f76ecf02f72ce50c246"
         );
     }
@@ -54,7 +55,7 @@ mod tests {
     #[test]
     fn preserves_empty_input_behavior() {
         assert_eq!(
-            legacy_string_to_key_bytes(""),
+            legacy_string_to_key_bytes("").as_slice(),
             b"e3b0c44298fc1c149afbf4c8996fb924"
         );
     }
