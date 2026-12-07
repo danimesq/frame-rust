@@ -2,6 +2,8 @@
 members = [
   "crates/frame-crypt-native",
   "crates/frame-api-core",
-  "crates/frame-api-native"
+  "crates/frame-api-native",
+  "crates/frame-request-core",
+  "crates/frame-request-native"
 ]
 resolver = "2"
