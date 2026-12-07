@@ -475,7 +475,7 @@ Two deterministic helpers in resources/utils/index.ts now use Rust:
 
 Other generic utilities, address checksumming, random generation, debounce behavior, and numeric conversions remain in TypeScript.
 
-## 🌈 18.1 Shared native integration and validation
+### 🌈 Shared native integration and validation
 
 All five groups use one reusable frame-domain-core Rust library and one frame-domain-native N-API adapter. The compiled addon is placed at compiled/resources/domain/frame_domain_native.node and included in Electron Builder's ASAR unpack configuration.
 
