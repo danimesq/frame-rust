@@ -204,7 +204,7 @@
   },
   "engines": {
     "electron": "45",
-    "node": ">= 18.12.1"
+    "node": ">=22.12.0"
   },
   "browserslist": [
     "last 1 Electron major version"
@@ -289,7 +289,8 @@
       "react-restore>babel-core>babel-runtime>core-js": true,
       "styled-components": false,
       "ws>bufferutil": false,
-      "ws>utf-8-validate": false
+      "ws>utf-8-validate": false,
+      "electron-builder>app-builder-lib>electron-builder-squirrel-windows>electron-winstaller": true
     }
   }
 }
