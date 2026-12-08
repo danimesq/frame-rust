@@ -34,5 +34,7 @@ jobs:
       - run: npm run setup:ci
       - run: npm run test:rust
       - run: npm run compile
+      - name: Verify node-hid native loading in Electron
+        run: npm run test:node-hid-electron
       - run: npm run test:unit
       - run: npm run test:rust-native
