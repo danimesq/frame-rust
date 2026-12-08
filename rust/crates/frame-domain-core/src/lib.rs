@@ -493,7 +493,12 @@ pub fn fee_total_over_max(
 
 /// Return the legacy transaction classification as a stable small integer:
 /// 0 deployment, 1 external data, 2 contract call, 3 native transfer.
-pub fn classify_transaction(has_to: bool, data_length: u32, data: &str, recipient_type: &str) -> u32 {
+pub fn classify_transaction(
+    has_to: bool,
+    data_length: u32,
+    data: &str,
+    recipient_type: &str,
+) -> u32 {
     if !has_to {
         return 0;
     }
@@ -550,7 +555,10 @@ fn parse_integer_to_nibbles(value: &str) -> Option<(bool, Vec<u8>)> {
     } else {
         (false, value)
     };
-    let (radix, digits) = if let Some(rest) = value.strip_prefix("0x").or_else(|| value.strip_prefix("0X")) {
+    let (radix, digits) = if let Some(rest) = value
+        .strip_prefix("0x")
+        .or_else(|| value.strip_prefix("0X"))
+    {
         (16_u32, rest)
     } else {
         (10_u32, value)
@@ -673,7 +681,9 @@ pub fn identifies_eip2612_permit(
         && REQUIRED.iter().all(|(name, property_type)| {
             properties
                 .iter()
-                .any(|(actual_name, actual_type)| actual_name == name && actual_type == property_type)
+                .any(|(actual_name, actual_type)| {
+                    actual_name == name && actual_type == property_type
+                })
         })
         && REQUIRED
             .iter()
@@ -709,7 +719,10 @@ mod tests {
     #[test]
     fn compares_decimal_strings_without_float_precision_loss() {
         assert_eq!(
-            compare_decimal_strings("10000000000000000000000000000000000001", "10000000000000000000000000000000000000"),
+            compare_decimal_strings(
+                "10000000000000000000000000000000000001",
+                "10000000000000000000000000000000000000",
+            ),
             Ordering::Greater
         );
         assert_eq!(compare_decimal_strings("1.2300", "1.23"), Ordering::Equal);
