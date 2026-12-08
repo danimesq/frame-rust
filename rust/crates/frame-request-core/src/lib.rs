@@ -53,8 +53,8 @@ pub fn account_view_title(request_type: &str) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::{
-        account_view_title, is_cancelable_request, is_signature_request,
-        is_transaction_request, is_typed_message_signature_request,
+        account_view_title, is_cancelable_request, is_signature_request, is_transaction_request,
+        is_typed_message_signature_request,
     };
 
     #[test]
@@ -97,11 +97,17 @@ mod tests {
     #[test]
     fn classifies_typed_message_signature_request_types() {
         for request_type in ["signTypedData", "signErc20Permit"] {
-            assert!(is_typed_message_signature_request(request_type), "{request_type}");
+            assert!(
+                is_typed_message_signature_request(request_type),
+                "{request_type}"
+            );
         }
 
         for request_type in ["sign", "transaction", "unknown"] {
-            assert!(!is_typed_message_signature_request(request_type), "{request_type}");
+            assert!(
+                !is_typed_message_signature_request(request_type),
+                "{request_type}"
+            );
         }
     }
 
