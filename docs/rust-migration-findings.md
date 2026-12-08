@@ -552,7 +552,7 @@ The deterministic calculation behind `main/chains/gas/index.ts` now runs in Rust
 
 - Applies the same five fallback sampling strategies, recent-block limit, gas-used-ratio boundaries, and percentile selection.
 - Preserves the original IEEE-754 number arithmetic and the existing two-block 12.5% base-fee buffer.
-- Preserves JavaScript's default string-based array sorting for the median reward. It intentionally does not replace that behavior with numeric sorting.
+- Preserves JavaScript's default string-based array sorting for the median reward. The TypeScript boundary passes exact `String(number)` sort keys (including exponent formatting) to Rust; the native core sorts by those keys, not numerically.
 - Applies the Polygon 30 gwei minimum priority fee inside the native calculation. OP Stack still selects percentile band 1 and average mode at the JavaScript boundary.
 - Keeps RPC fee-history retrieval and hexadecimal output conversion in TypeScript.
 
@@ -574,7 +574,7 @@ The shared Rust core now handles:
 
 The Rust migration does not move RPC calls, Store access, request monitoring, transaction population, EthereumJS transaction construction, signing callbacks, hardware communication, or signature cryptography. Those paths depend on Electron lifecycle, mutable application state, external libraries, or device APIs.
 
-The existing TypeScript exports remain the integration surface. They use the shared native addon when available and retain JavaScript/BigNumber fallbacks when it is not. The direct native compatibility script now exercises the migrated gas and transaction rules without allowing the fallback to satisfy those checks.
+The existing TypeScript exports remain the integration surface. They use the shared native addon when available and retain JavaScript/BigNumber fallbacks when it is not. The direct native compatibility script now exercises the migrated gas and transaction rules without allowing the fallback to satisfy those checks. It includes an exponent-formatting fixture to ensure the median uses the exact JavaScript sort keys.
 
 The authoring environment has Node.js but no `cargo` or `rustc`. Rust compilation, unit tests, TypeScript compilation, and the direct native test must therefore be verified by the pull request's CI. No local Rust build success is claimed.
 
