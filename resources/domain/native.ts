@@ -1,4 +1,43 @@
 export interface FrameDomainNative {
+  calculateGasFees: (
+    blocks: Array<{ baseFee: number; rewards: number[]; gasUsedRatio?: number }>,
+    percentileBand: number,
+    averageMethod: 'average' | 'median',
+    minimumPriorityFeePerGas: number | null
+  ) => {
+    nextBaseFee: number
+    maxBaseFeePerGas: number
+    maxPriorityFeePerGas: number
+    maxFeePerGas: number
+  }
+  maxFeeForChain: (chainId: string) => number
+  feeTotalOverMax: (
+    usesBaseFee: boolean,
+    maxFeePerGas: string,
+    gasPrice: string,
+    gasLimit: string,
+    maxTotalFee: number
+  ) => boolean
+  classifyTransaction: (
+    hasTo: boolean,
+    dataLength: number,
+    data: string,
+    recipientType: string
+  ) => number
+  signerSupportsLondon: (
+    signerType: string,
+    major: number,
+    minor: number,
+    patch: number,
+    normalizedModel: string
+  ) => boolean
+  isLondonTransaction: (transactionType: string) => boolean
+  addFeeValuesAsHex: (a: string, b: string) => string | undefined
+  identifiesEip2612Permit: (
+    properties: string[][],
+    messageFields: string[],
+    domainFields: string[]
+  ) => boolean
   accountHasAddress: (lowercaseId: string, lowercaseAddress: string) => boolean
   accountSort: (aCreated: string, bCreated: string) => number
   compareBalanceSort: (
