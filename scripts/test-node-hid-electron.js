@@ -1,42 +1,69 @@
-// Verify Frame's Ledger transport can load node-hid inside Electron.
+// Verify every Ledger transport's resolved node-hid native binding inside Electron.
 // This smoke test enumerates devices but never opens one or sends a command.
 const assert = require('assert')
 const path = require('path')
 
-function findTransportPackage() {
-  // Prefer DMK when installed, but remain useful during the LedgerJS transition.
-  const candidates = [
-    '@ledgerhq/device-transport-kit-node-hid',
-    '@ledgerhq/hw-transport-node-hid-noevents',
-    '@ledgerhq/hw-transport-node-hid-singleton'
-  ]
+const transportPackages = [
+  '@ledgerhq/device-transport-kit-node-hid',
+  '@ledgerhq/hw-transport-node-hid-noevents',
+  '@ledgerhq/hw-transport-node-hid-singleton'
+]
 
-  for (const name of candidates) {
+function resolveNodeHidPackages() {
+  const installedTransports = []
+
+  for (const name of transportPackages) {
     try {
-      return { name, entry: require.resolve(name) }
+      installedTransports.push({
+        name,
+        entry: require.resolve(name)
+      })
     } catch {
-      // This transport package is not part of the current dependency graph.
+      // A transport can be absent while the migration is in progress.
     }
   }
 
-  return null
-}
+  const resolved = new Map()
 
-async function main() {
-  if (!process.versions.electron) {
-    throw new Error('Run this check inside Electron with ELECTRON_RUN_AS_NODE=1.')
+  for (const transport of installedTransports) {
+    const entry = require.resolve('node-hid', {
+      paths: [path.dirname(transport.entry)]
+    })
+    const existing = resolved.get(entry)
+
+    if (existing) {
+      existing.transports.push(transport.name)
+    } else {
+      resolved.set(entry, {
+        entry,
+        transports: [transport.name]
+      })
+    }
   }
 
-  const transport = findTransportPackage()
-  const searchPaths = transport ? [path.dirname(transport.entry)] : [process.cwd()]
-  const nodeHidEntry = require.resolve('node-hid', { paths: searchPaths })
-  const nodeHidPackage = require(path.join(path.dirname(nodeHidEntry), 'package.json'))
-  const HID = require(nodeHidEntry)
+  // Keep the test useful if Frame later switches transports or uses node-hid directly.
+  if (resolved.size === 0) {
+    const entry = require.resolve('node-hid', { paths: [process.cwd()] })
+    resolved.set(entry, {
+      entry,
+      transports: ['root dependency']
+    })
+  }
 
+  return [...resolved.values()]
+}
+
+async function inspectNodeHid(candidate) {
+  const packageRoot = path.dirname(candidate.entry)
+  const nodeHidPackage = require(path.join(packageRoot, 'package.json'))
+  const HID = require(candidate.entry)
   const runtimeNapi = Number(process.versions.napi)
   const addonNapiVersions = nodeHidPackage.binary && nodeHidPackage.binary.napi_versions
 
-  assert(Number.isInteger(runtimeNapi) && runtimeNapi > 0, 'Electron did not expose a valid Node-API version')
+  assert(
+    Number.isInteger(runtimeNapi) && runtimeNapi > 0,
+    'Electron did not expose a valid Node-API version'
+  )
   assert(
     Array.isArray(addonNapiVersions) && addonNapiVersions.length > 0,
     'node-hid ' + nodeHidPackage.version + ' does not declare its Node-API prebuild versions'
@@ -49,7 +76,7 @@ async function main() {
     )
   }
 
-  // node-hid v2 exposes devices(); v3 also exposes the asynchronous devicesAsync().
+  // node-hid v2 exposes devices(); v3 also exposes devicesAsync().
   // Calling the enumeration API forces the native addon to load without requiring hardware.
   let devices
   if (typeof HID.devicesAsync === 'function') {
@@ -60,17 +87,32 @@ async function main() {
 
   assert(Array.isArray(devices), 'node-hid did not return a HID device list')
 
+  return {
+    transports: candidate.transports,
+    version: nodeHidPackage.version,
+    addonNodeApi: addonNapiVersions,
+    nativeEntry: candidate.entry,
+    enumeratedDevices: devices.length
+  }
+}
+
+async function main() {
+  if (!process.versions.electron) {
+    throw new Error('Run this check inside Electron with ELECTRON_RUN_AS_NODE=1.')
+  }
+
+  const results = []
+  for (const candidate of resolveNodeHidPackages()) {
+    results.push(await inspectNodeHid(candidate))
+  }
+
   console.log(
     JSON.stringify(
       {
         electron: process.versions.electron,
         node: process.versions.node,
-        nodeApi: runtimeNapi,
-        transport: transport ? transport.name : 'root dependency',
-        nodeHid: nodeHidPackage.version,
-        addonNodeApi: addonNapiVersions,
-        enumeratedDevices: devices.length,
-        nativeEntry: nodeHidEntry
+        nodeApi: Number(process.versions.napi),
+        nodeHidBindings: results
       },
       null,
       2
