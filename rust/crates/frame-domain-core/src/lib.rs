@@ -934,5 +934,4 @@ mod tests {
             &domain[..1]
         ));
     }
-
 }
