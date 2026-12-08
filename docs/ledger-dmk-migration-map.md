@@ -50,8 +50,9 @@ The current Frame implementation sanitizes the typed data, computes the EIP-712 
 The current `LedgerHQ/device-sdk-ts` implementation of `@ledgerhq/device-transport-kit-node-hid` is not yet a safe drop-in for Frame's multi-Ledger behavior:
 
 1. In `packages/transport/node-hid/src/api/transport/NodeHidTransport.ts`, `getDevices()` creates `uniqueDevices` using a map keyed by `${vendorId}:${productId}`. Two physical Ledger devices of the same model have the same vendor/product pair, so the implementation retains only one of them.
-2. The package README explicitly notes that it currently cannot distinguish two devices of the same model over USB and avoid connecting to the same device twice.
-3. The transport's README says it has been tested successfully on Node 20, while Frame's Electron 45 embeds Node 24.22.0. Our Electron smoke test is therefore still needed even after adopting the DMK transport.
+2. The same transport associates USB attach/detach events and pending reconnections by vendor/product IDs, then selects the first matching HID device. Merely changing the discovery deduplication key to a HID path would not fix this: the event-to-device and reconnection matching paths also need a unique physical-device identity.
+3. The package README explicitly notes that it currently cannot distinguish two devices of the same model over USB and avoid connecting to the same device twice.
+4. The transport's README says it has been tested successfully on Node 20, while Frame's Electron 45 embeds Node 24.22.0. Our Electron smoke test is therefore still needed even after adopting the DMK transport.
 
 Frame's current `adapter.test.js` explicitly expects two newly connected Ledgers to be recognized. Integrating the upstream transport unchanged would regress that behavior. Before replacing the legacy adapter, either the upstream transport must fix multi-device identity/deduplication or Frame must supply a tested DMK-compatible transport implementation that preserves distinct physical devices.
 
