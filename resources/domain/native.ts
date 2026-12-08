@@ -1,6 +1,11 @@
 export interface FrameDomainNative {
   calculateGasFees: (
-    blocks: Array<{ baseFee: number; rewards: number[]; gasUsedRatio?: number }>,
+    blocks: Array<{
+      baseFee: number
+      rewards: number[]
+      rewardSortKeys: string[]
+      gasUsedRatio?: number
+    }>,
     percentileBand: number,
     averageMethod: 'average' | 'median',
     minimumPriorityFeePerGas: number | null
