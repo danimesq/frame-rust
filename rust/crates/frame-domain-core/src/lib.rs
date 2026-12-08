@@ -298,7 +298,22 @@ pub fn is_non_zero_hex(value: &str) -> bool {
 pub struct GasBlock {
     pub base_fee: f64,
     pub rewards: Vec<f64>,
+    /// Exact JavaScript String(number) keys used by the old default Array#sort.
+    /// Missing reward indices are treated as the string "undefined".
+    pub reward_sort_keys: Vec<String>,
     pub gas_used_ratio: Option<f64>,
+}
+
+impl GasBlock {
+    pub fn new(base_fee: f64, rewards: Vec<f64>, gas_used_ratio: Option<f64>) -> Self {
+        let reward_sort_keys = rewards.iter().map(|reward| reward.to_string()).collect();
+        Self {
+            base_fee,
+            rewards,
+            reward_sort_keys,
+            gas_used_ratio,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -307,25 +322,6 @@ pub struct GasFeeEstimate {
     pub max_base_fee_per_gas: f64,
     pub max_priority_fee_per_gas: f64,
     pub max_fee_per_gas: f64,
-}
-
-fn js_number_string(value: f64) -> String {
-    if value.is_nan() {
-        return "NaN".to_owned();
-    }
-    if value == f64::INFINITY {
-        return "Infinity".to_owned();
-    }
-    if value == f64::NEG_INFINITY {
-        return "-Infinity".to_owned();
-    }
-    if value == 0.0 {
-        return "0".to_owned();
-    }
-    // Rust and JavaScript both use shortest round-trip decimal formatting for
-    // ordinary finite values. The fee-history rewards are wei integers, so
-    // their lexical ordering is preserved without forcing extra precision.
-    value.to_string()
 }
 
 fn calculate_gas_reward(blocks: &[GasBlock], percentile_band: usize, average_method: &str) -> f64 {
@@ -356,28 +352,32 @@ fn calculate_gas_reward(blocks: &[GasBlock], percentile_band: usize, average_met
         }
     }
 
-    let mut rewards: Vec<f64> = eligible
+    let mut rewards: Vec<(String, f64)> = eligible
         .iter()
         .map(|block| {
-            block
-                .rewards
-                .get(percentile_band.min(block.rewards.len().saturating_sub(1)))
-                .copied()
-                .unwrap_or(f64::NAN)
+            let index = percentile_band.min(block.rewards.len().saturating_sub(1));
+            let value = block.rewards.get(index).copied().unwrap_or(f64::NAN);
+            let sort_key = block
+                .reward_sort_keys
+                .get(index)
+                .cloned()
+                .unwrap_or_else(|| "undefined".to_owned());
+            (sort_key, value)
         })
         .collect();
 
     if average_method == "average" {
-        let sum = rewards.iter().fold(0.0, |total, reward| total + reward);
+        let sum = rewards.iter().fold(0.0, |total, reward| total + reward.1);
         return (sum / rewards.len() as f64).floor();
     }
 
-    // Preserve JavaScript's Array#sort() default string ordering. Replacing
-    // this with numeric sorting would subtly change the selected median.
-    rewards.sort_by(|a, b| js_number_string(*a).cmp(&js_number_string(*b)));
+    // JavaScript computes String(number) before its default Array#sort.
+    // Receive those exact keys from the JS boundary to preserve exponent
+    // formatting and undefined entries as well as ordinary wei values.
+    rewards.sort_by(|a, b| a.0.cmp(&b.0));
     let median = rewards
         .get(rewards.len() / 2)
-        .copied()
+        .map(|reward| reward.1)
         .unwrap_or(f64::NAN);
     let last_block_fee = blocks
         .last()
@@ -780,10 +780,10 @@ mod tests {
     #[test]
     fn calculates_gas_fees_with_legacy_sampling_and_sort_order() {
         let blocks = vec![
-            GasBlock { base_fee: 8.0, gas_used_ratio: Some(0.18), rewards: vec![1_000_000_000.0] },
-            GasBlock { base_fee: 8.0, gas_used_ratio: Some(0.23), rewards: vec![2_000_000_000.0] },
-            GasBlock { base_fee: 8.0, gas_used_ratio: Some(0.17), rewards: vec![1_000_000_000.0] },
-            GasBlock { base_fee: 182.0, gas_used_ratio: None, rewards: vec![] },
+            GasBlock::new(8.0, vec![1_000_000_000.0], Some(0.18)),
+            GasBlock::new(8.0, vec![2_000_000_000.0], Some(0.23)),
+            GasBlock::new(8.0, vec![1_000_000_000.0], Some(0.17)),
+            GasBlock::new(182.0, vec![], None),
         ];
         let fees = calculate_gas_fees(&blocks, 0, "median", None);
         assert_eq!(fees.next_base_fee, 182.0);
@@ -795,10 +795,10 @@ mod tests {
     #[test]
     fn keeps_javascript_default_lexical_reward_sorting() {
         let blocks = vec![
-            GasBlock { base_fee: 1.0, gas_used_ratio: Some(0.5), rewards: vec![2.0] },
-            GasBlock { base_fee: 1.0, gas_used_ratio: Some(0.5), rewards: vec![10.0] },
-            GasBlock { base_fee: 1.0, gas_used_ratio: Some(0.5), rewards: vec![3.0] },
-            GasBlock { base_fee: 9.0, gas_used_ratio: None, rewards: vec![] },
+            GasBlock::new(1.0, vec![2.0], Some(0.5)),
+            GasBlock::new(1.0, vec![10.0], Some(0.5)),
+            GasBlock::new(1.0, vec![3.0], Some(0.5)),
+            GasBlock::new(9.0, vec![], None),
         ];
         let fees = calculate_gas_fees(&blocks, 0, "median", None);
         // Lexical order is ["10", "2", "3"], so the selected median is 2.
@@ -808,8 +808,8 @@ mod tests {
     #[test]
     fn applies_polygon_minimum_priority_fee_without_changing_other_fees() {
         let blocks = vec![
-            GasBlock { base_fee: 8.0, gas_used_ratio: Some(0.5), rewards: vec![1_000_000_000.0] },
-            GasBlock { base_fee: 182.0, gas_used_ratio: None, rewards: vec![] },
+            GasBlock::new(8.0, vec![1_000_000_000.0], Some(0.5)),
+            GasBlock::new(182.0, vec![], None),
         ];
         let fees = calculate_gas_fees(&blocks, 0, "median", Some(30e9));
         assert_eq!(fees.max_priority_fee_per_gas, 30e9);
