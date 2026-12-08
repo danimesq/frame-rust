@@ -32,7 +32,7 @@ export interface FrameDomainNative {
     normalizedModel: string
   ) => boolean
   isLondonTransaction: (transactionType: string) => boolean
-  addFeeValuesAsHex: (a: string, b: string) => string | undefined
+  addFeeValuesAsHex: (a: string, b: string) => string | null
   identifiesEip2612Permit: (
     properties: string[][],
     messageFields: string[],
@@ -56,8 +56,8 @@ export interface FrameDomainNative {
   isNonZeroHex: (value: string) => boolean
 }
 
-// All five migrations share one addon. It sits beside this module in the
-// compiled Electron tree; the second path also supports source-based tooling.
+// The deterministic domain migrations share one addon. It sits beside this
+// module in the compiled Electron tree and also supports source-based tooling.
 function loadFrameDomainNative(): FrameDomainNative | undefined {
   const candidates = [
     './frame_domain_native.node',
