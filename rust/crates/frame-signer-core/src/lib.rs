@@ -143,12 +143,9 @@ mod tests {
         let signer_types = vec!["seed".to_owned()];
         let signer_statuses = vec!["error".to_owned()];
 
-        assert!(find_unavailable_signer_indices(
-            "seed",
-            "seed",
-            &signer_types,
-            &signer_statuses
-        )
-        .is_empty());
+        assert!(
+            find_unavailable_signer_indices("seed", "seed", &signer_types, &signer_statuses)
+                .is_empty()
+        );
     }
 }
