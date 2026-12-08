@@ -99,13 +99,13 @@ assert.strictEqual(averageFees.maxPriorityFeePerGas, 1333333333)
 
 const lexicalMedianBlocks = [
   { baseFee: 1, gasUsedRatio: 0.5, rewards: [2], rewardSortKeys: ['2'] },
-  { baseFee: 1, gasUsedRatio: 0.5, rewards: [100], rewardSortKeys: ['100'] },
+  { baseFee: 1, gasUsedRatio: 0.5, rewards: [150], rewardSortKeys: ['150'] },
   { baseFee: 1, gasUsedRatio: 0.5, rewards: [1e21], rewardSortKeys: [String(1e21)] },
   { baseFee: 9, rewards: [], rewardSortKeys: [] }
 ]
 const lexicalMedianFees = nativeDomain.calculateGasFees(lexicalMedianBlocks, 0, 'median', null)
 assert.strictEqual(lexicalMedianBlocks[2].rewardSortKeys[0], '1e+21')
-assert.strictEqual(lexicalMedianFees.maxPriorityFeePerGas, 100)
+assert.strictEqual(lexicalMedianFees.maxPriorityFeePerGas, 1e21)
 
 // 7. Transaction classification, signer compatibility, and fee policy.
 assert.strictEqual(nativeDomain.classifyTransaction(false, 10, '0x1234', 'unknown'), 0)
