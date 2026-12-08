@@ -542,6 +542,50 @@ External technical references:
 - [Wry WebViewBuilder documentation](https://docs.rs/wry/latest/wry/struct.WebViewBuilder.html)
 - [Wry platform considerations](https://docs.rs/wry/latest/wry/)
 
+## 🌈 20. Sixth migration round: gas and transaction backend rules
+
+This round extends the existing shared `frame-domain-core` and `frame-domain-native` addon. It does not add another native binary or change the Electron process boundary.
+
+### Fee-history estimator
+
+The deterministic calculation behind `main/chains/gas/index.ts` now runs in Rust:
+
+- Applies the same five fallback sampling strategies, recent-block limit, gas-used-ratio boundaries, and percentile selection.
+- Preserves the original IEEE-754 number arithmetic and the existing two-block 12.5% base-fee buffer.
+- Preserves JavaScript's default string-based array sorting for the median reward. It intentionally does not replace that behavior with numeric sorting.
+- Applies the Polygon 30 gwei minimum priority fee inside the native calculation. OP Stack still selects percentile band 1 and average mode at the JavaScript boundary.
+- Keeps RPC fee-history retrieval and hexadecimal output conversion in TypeScript.
+
+The fee-history values remain JavaScript numbers at the boundary because the existing RPC path already decodes them that way. This is a behavioral migration, not a new arbitrary-precision fee-history format.
+
+### Transaction and signer rules
+
+The shared Rust core now handles:
+
+- EIP-1559 signer firmware compatibility for Seed, Ring, Ledger, Trezor, and Lattice, including the Trezor One-specific version boundary.
+- Exact recognition of the legacy `0x2` transaction type used by London-to-legacy conversion.
+- Chain-specific maximum-fee policy, preserving the existing chain lists and default caps.
+- Classification into contract deployment, external data send, contract call, or native transfer, with the original condition precedence.
+- Exact integer addition of decimal or hexadecimal fee strings for maxFeePerGas. Inputs that are not supported integer forms fall back to the existing BigNumber implementation.
+- The maximum-total-fee guard, including radix-16 parseInt behavior and the existing Number arithmetic.
+- The EIP-2612 Permit schema check used by signature identification.
+
+### Boundaries deliberately retained in JavaScript
+
+The Rust migration does not move RPC calls, Store access, request monitoring, transaction population, EthereumJS transaction construction, signing callbacks, hardware communication, or signature cryptography. Those paths depend on Electron lifecycle, mutable application state, external libraries, or device APIs.
+
+The existing TypeScript exports remain the integration surface. They use the shared native addon when available and retain JavaScript/BigNumber fallbacks when it is not. The direct native compatibility script now exercises the migrated gas and transaction rules without allowing the fallback to satisfy those checks.
+
+The authoring environment has Node.js but no `cargo` or `rustc`. Rust compilation, unit tests, TypeScript compilation, and the direct native test must therefore be verified by the pull request's CI. No local Rust build success is claimed.
+
+### Additional source map
+
+- [Gas fee-history estimator](../main/chains/gas/index.ts)
+- [Transaction helpers](../main/transaction/index.ts)
+- [Provider fee guard](../main/provider/helpers.ts)
+- [Typed signature identification](../main/signatures/index.ts)
+- [Updated native compatibility test](../scripts/test-rust-domain.js)
+
 ---
 
-🌈 **Implementation status:** the signer fingerprint, JSON-RPC payload validator, request-domain rules, and signer-domain rules use their existing Rust crates and N-API addons. This branch adds five further groups (account, balance, transaction-type, network, and text/hex helpers) behind one shared Rust domain core and addon, with TypeScript fallbacks. Monetary display formatting and Chain ID normalization remain in JavaScript. The separate Rust backend process, Slint window, and Wry WebView remain proposed work and are not claimed to be implemented.
+🌈 **Implementation status:** the signer fingerprint, JSON-RPC payload validator, request-domain rules, and signer-domain rules use their existing Rust crates and N-API addons. The subsequent migration rounds add account, balance, transaction-type, network, text/hex, gas-estimation, signer-compatibility, transaction-classification, fee-policy, fee-guard, and Permit-schema rules behind the shared Rust domain core and addon, with TypeScript fallbacks. Monetary display formatting, Chain ID normalization, RPC orchestration, transaction population/signing, hardware transports, and mutable Store workflows remain in JavaScript. The separate Rust backend process, Slint window, and Wry WebView remain proposed work and are not claimed to be implemented.
