@@ -67,10 +67,25 @@ assert.strictEqual(nativeDomain.isNonZeroHex('0X0'), true)
 
 // 6. Fee-history calculations (default, OP Stack-compatible average, Polygon floor).
 const gasBlocks = [
-  { baseFee: 8, gasUsedRatio: 0.18, rewards: [1000000000] },
-  { baseFee: 8, gasUsedRatio: 0.23, rewards: [2000000000] },
-  { baseFee: 8, gasUsedRatio: 0.17, rewards: [1000000000] },
-  { baseFee: 182, rewards: [] }
+  {
+    baseFee: 8,
+    gasUsedRatio: 0.18,
+    rewards: [1000000000],
+    rewardSortKeys: ['1000000000']
+  },
+  {
+    baseFee: 8,
+    gasUsedRatio: 0.23,
+    rewards: [2000000000],
+    rewardSortKeys: ['2000000000']
+  },
+  {
+    baseFee: 8,
+    gasUsedRatio: 0.17,
+    rewards: [1000000000],
+    rewardSortKeys: ['1000000000']
+  },
+  { baseFee: 182, rewards: [], rewardSortKeys: [] }
 ]
 const estimatedFees = nativeDomain.calculateGasFees(gasBlocks, 0, 'median', null)
 assert.strictEqual(estimatedFees.nextBaseFee, 182)
@@ -81,6 +96,16 @@ const polygonFees = nativeDomain.calculateGasFees(gasBlocks, 0, 'median', 300000
 assert.strictEqual(polygonFees.maxPriorityFeePerGas, 30000000000)
 const averageFees = nativeDomain.calculateGasFees(gasBlocks, 0, 'average', null)
 assert.strictEqual(averageFees.maxPriorityFeePerGas, 1333333333)
+
+const lexicalMedianBlocks = [
+  { baseFee: 1, gasUsedRatio: 0.5, rewards: [2], rewardSortKeys: ['2'] },
+  { baseFee: 1, gasUsedRatio: 0.5, rewards: [10], rewardSortKeys: ['10'] },
+  { baseFee: 1, gasUsedRatio: 0.5, rewards: [1e21], rewardSortKeys: [String(1e21)] },
+  { baseFee: 9, rewards: [], rewardSortKeys: [] }
+]
+const lexicalMedianFees = nativeDomain.calculateGasFees(lexicalMedianBlocks, 0, 'median', null)
+assert.strictEqual(lexicalMedianBlocks[2].rewardSortKeys[0], '1e+21')
+assert.strictEqual(lexicalMedianFees.maxPriorityFeePerGas, 10)
 
 // 7. Transaction classification, signer compatibility, and fee policy.
 assert.strictEqual(nativeDomain.classifyTransaction(false, 10, '0x1234', 'unknown'), 0)
