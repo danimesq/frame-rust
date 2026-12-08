@@ -7,9 +7,8 @@ fn parse_js_int(value: Option<&str>) -> f64 {
         return f64::NAN;
     };
 
-    let value = value.trim_start_matches(|character: char| {
-        character.is_whitespace() || character == '\u{feff}'
-    });
+    let value = value
+        .trim_start_matches(|character: char| character.is_whitespace() || character == '\u{feff}');
     let (sign, value) = match value.strip_prefix('-') {
         Some(rest) => (-1.0, rest),
         None => match value.strip_prefix('+') {
@@ -112,8 +111,12 @@ fn parse_decimal(value: &str) -> DecimalValue {
     let fraction_part = pieces.next().unwrap_or("");
     if pieces.next().is_some()
         || (integer_part.is_empty() && fraction_part.is_empty())
-        || !integer_part.chars().all(|character| character.is_ascii_digit())
-        || !fraction_part.chars().all(|character| character.is_ascii_digit())
+        || !integer_part
+            .chars()
+            .all(|character| character.is_ascii_digit())
+        || !fraction_part
+            .chars()
+            .all(|character| character.is_ascii_digit())
     {
         return DecimalValue::Nan;
     }
@@ -187,12 +190,7 @@ pub fn compare_decimal_strings(a: &str, b: &str) -> Ordering {
                 };
             }
 
-            let magnitude = compare_magnitudes(
-                &a_integer,
-                &a_fraction,
-                &b_integer,
-                &b_fraction,
-            );
+            let magnitude = compare_magnitudes(&a_integer, &a_fraction, &b_integer, &b_fraction);
 
             if a_negative {
                 magnitude.reverse()
@@ -208,8 +206,14 @@ fn decimal_subtraction_is_nan(a: &str, b: &str) -> bool {
         (parse_decimal(a), parse_decimal(b)),
         (DecimalValue::Nan, _)
             | (_, DecimalValue::Nan)
-            | (DecimalValue::NegativeInfinity, DecimalValue::NegativeInfinity)
-            | (DecimalValue::PositiveInfinity, DecimalValue::PositiveInfinity)
+            | (
+                DecimalValue::NegativeInfinity,
+                DecimalValue::NegativeInfinity
+            )
+            | (
+                DecimalValue::PositiveInfinity,
+                DecimalValue::PositiveInfinity
+            )
     )
 }
 
@@ -271,8 +275,7 @@ pub fn is_network_enabled(enabled: bool) -> bool {
 }
 
 pub fn chain_uses_optimism_fees(chain_id: f64) -> bool {
-    [10.0, 420.0, 8453.0, 84531.0, 84532.0, 7777777.0, 11155420.0]
-        .contains(&chain_id)
+    [10.0, 420.0, 8453.0, 84531.0, 84532.0, 7777777.0, 11155420.0].contains(&chain_id)
 }
 
 /// filter and properties are lowercased in JavaScript to retain JS Unicode
@@ -290,8 +293,6 @@ pub fn match_filter(filter: &str, properties: &[String]) -> bool {
 pub fn is_non_zero_hex(value: &str) -> bool {
     !value.is_empty() && value != "0x" && value != "0x0"
 }
-
-
 
 /// A fee-history sample already decoded by the JavaScript RPC boundary.
 #[derive(Clone, Debug)]
@@ -433,8 +434,8 @@ pub fn calculate_gas_fees(
 pub fn max_fee_for_chain(chain_id: &str) -> f64 {
     let chain_id = parse_js_int(Some(chain_id));
     if [
-        1.0, 3.0, 4.0, 5.0, 6.0, 10.0, 42.0, 61.0, 62.0, 63.0, 69.0, 8453.0,
-        42161.0, 421611.0, 7777777.0,
+        1.0, 3.0, 4.0, 5.0, 6.0, 10.0, 42.0, 61.0, 62.0, 63.0, 69.0, 8453.0, 42161.0, 421611.0,
+        7777777.0,
     ]
     .contains(&chain_id)
     {
@@ -447,9 +448,8 @@ pub fn max_fee_for_chain(chain_id: &str) -> f64 {
 }
 
 fn parse_js_int_radix_16(value: &str) -> f64 {
-    let value = value.trim_start_matches(|character: char| {
-        character.is_whitespace() || character == '\u{feff}'
-    });
+    let value = value
+        .trim_start_matches(|character: char| character.is_whitespace() || character == '\u{feff}');
     let (sign, value) = match value.strip_prefix('-') {
         Some(rest) => (-1.0, rest),
         None => match value.strip_prefix('+') {
@@ -526,9 +526,7 @@ pub fn signer_supports_london(
         "lattice" => major >= 1.0 || minor >= 11.0,
         "trezor" => {
             if normalized_model == "trezor one" {
-                major >= 2.0
-                    || (major >= 1.0
-                        && (minor > 10.0 || (minor == 10.0 && patch >= 4.0)))
+                major >= 2.0 || (major >= 1.0 && (minor > 10.0 || (minor == 10.0 && patch >= 4.0)))
             } else {
                 major >= 3.0
                     || (major == 2.0 && minor >= 5.0)
@@ -589,16 +587,16 @@ fn parse_integer_to_nibbles(value: &str) -> Option<(bool, Vec<u8>)> {
 }
 
 fn compare_nibbles(a: &[u8], b: &[u8]) -> Ordering {
-    a.len().cmp(&b.len()).then_with(|| a.iter().rev().cmp(b.iter().rev()))
+    a.len()
+        .cmp(&b.len())
+        .then_with(|| a.iter().rev().cmp(b.iter().rev()))
 }
 
 fn add_nibbles(a: &[u8], b: &[u8]) -> Vec<u8> {
     let mut result = Vec::with_capacity(a.len().max(b.len()) + 1);
     let mut carry = 0_u8;
     for index in 0..a.len().max(b.len()) {
-        let value = a.get(index).copied().unwrap_or(0)
-            + b.get(index).copied().unwrap_or(0)
-            + carry;
+        let value = a.get(index).copied().unwrap_or(0) + b.get(index).copied().unwrap_or(0) + carry;
         result.push(value & 0x0f);
         carry = value >> 4;
     }
@@ -612,9 +610,8 @@ fn subtract_nibbles(larger: &[u8], smaller: &[u8]) -> Vec<u8> {
     let mut result = Vec::with_capacity(larger.len());
     let mut borrow = 0_i8;
     for index in 0..larger.len() {
-        let mut value = larger[index] as i8
-            - smaller.get(index).copied().unwrap_or(0) as i8
-            - borrow;
+        let mut value =
+            larger[index] as i8 - smaller.get(index).copied().unwrap_or(0) as i8 - borrow;
         if value < 0 {
             value += 16;
             borrow = 1;
@@ -648,14 +645,8 @@ pub fn add_fee_values_as_hex(a: &str, b: &str) -> Option<String> {
         (a_negative, add_nibbles(&a_digits, &b_digits))
     } else {
         match compare_nibbles(&a_digits, &b_digits) {
-            Ordering::Greater => (
-                a_negative,
-                subtract_nibbles(&a_digits, &b_digits),
-            ),
-            Ordering::Less => (
-                b_negative,
-                subtract_nibbles(&b_digits, &a_digits),
-            ),
+            Ordering::Greater => (a_negative, subtract_nibbles(&a_digits, &b_digits)),
+            Ordering::Less => (b_negative, subtract_nibbles(&b_digits, &a_digits)),
             Ordering::Equal => (false, vec![0]),
         }
     };
@@ -679,11 +670,9 @@ pub fn identifies_eip2612_permit(
     ];
     properties.len() == REQUIRED.len()
         && REQUIRED.iter().all(|(name, property_type)| {
-            properties
-                .iter()
-                .any(|(actual_name, actual_type)| {
-                    actual_name == name && actual_type == property_type
-                })
+            properties.iter().any(|(actual_name, actual_type)| {
+                actual_name == name && actual_type == property_type
+            })
         })
         && REQUIRED
             .iter()
@@ -736,7 +725,10 @@ mod tests {
         assert_eq!(compare_balances_descending("100", "100", "20", "10"), -1);
         assert_eq!(compare_balances_descending("100", "100", "10", "10"), 0);
         assert_eq!(compare_balances_descending("NaN", "5", "1", "999"), 0);
-        assert_eq!(compare_balances_descending("Infinity", "Infinity", "1", "999"), 0);
+        assert_eq!(
+            compare_balances_descending("Infinity", "Infinity", "1", "999"),
+            0
+        );
     }
 
     #[test]
@@ -882,8 +874,20 @@ mod tests {
         assert!(signer_supports_london("ring", 0.0, 0.0, 0.0, ""));
         assert!(!signer_supports_london("ledger", 1.0, 8.9, 9.0, ""));
         assert!(signer_supports_london("ledger", 1.0, 9.0, 0.0, ""));
-        assert!(!signer_supports_london("trezor", 1.0, 10.0, 3.0, "trezor one"));
-        assert!(signer_supports_london("trezor", 1.0, 10.0, 4.0, "trezor one"));
+        assert!(!signer_supports_london(
+            "trezor",
+            1.0,
+            10.0,
+            3.0,
+            "trezor one"
+        ));
+        assert!(signer_supports_london(
+            "trezor",
+            1.0,
+            10.0,
+            4.0,
+            "trezor one"
+        ));
         assert!(!signer_supports_london("trezor", 2.0, 4.0, 1.0, "trezor t"));
         assert!(signer_supports_london("trezor", 2.0, 4.0, 2.0, "trezor t"));
         assert!(!signer_supports_london("lattice", 0.0, 10.0, 0.0, ""));
@@ -914,9 +918,21 @@ mod tests {
         let message = ["owner", "spender", "value", "nonce", "deadline"].map(str::to_owned);
         let domain = ["chainId", "verifyingContract"].map(str::to_owned);
         assert!(identifies_eip2612_permit(&properties, &message, &domain));
-        assert!(!identifies_eip2612_permit(&properties[..4], &message, &domain));
-        assert!(!identifies_eip2612_permit(&properties, &message[..4], &domain));
-        assert!(!identifies_eip2612_permit(&properties, &message, &domain[..1]));
+        assert!(!identifies_eip2612_permit(
+            &properties[..4],
+            &message,
+            &domain
+        ));
+        assert!(!identifies_eip2612_permit(
+            &properties,
+            &message[..4],
+            &domain
+        ));
+        assert!(!identifies_eip2612_permit(
+            &properties,
+            &message,
+            &domain[..1]
+        ));
     }
 
 }
