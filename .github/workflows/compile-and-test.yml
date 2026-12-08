@@ -31,15 +31,6 @@ jobs:
       - run: |
           sudo apt update -y
           sudo apt install -y libudev-dev
-      - name: Regenerate the manifest lockfile for this validation
-        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund --lockfile-version=2
-      - name: Upload regenerated package lock
-        uses: actions/upload-artifact@v4
-        with:
-          name: refreshed-package-lock
-          path: package-lock.json
-          if-no-files-found: error
-          retention-days: 3
       - run: npm run setup:ci
       - run: npm run test:rust
       - run: npm run compile
