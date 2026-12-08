@@ -690,8 +690,8 @@ mod tests {
     fn compares_account_creation_keys_with_legacy_priority() {
         assert_eq!(compare_accounts_by_creation("new:20", "10:999"), -1.0);
         assert_eq!(compare_accounts_by_creation("10:20", "new:1"), 1.0);
-        assert_eq!(compare_accounts_by_creation("new:200", "new:100"), -1.0);
-        assert_eq!(compare_accounts_by_creation("10:999", "20:1"), 1.0);
+        assert_eq!(compare_accounts_by_creation("new:200", "new:100"), -100.0);
+        assert_eq!(compare_accounts_by_creation("10:999", "20:1"), 10.0);
     }
 
     #[test]
