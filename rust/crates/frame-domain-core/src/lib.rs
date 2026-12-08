@@ -61,10 +61,10 @@ pub fn compare_accounts_by_creation(a_created: &str, b_created: &str) -> f64 {
     let b_local = parse_js_int(b_parts.next());
 
     if a_block == "new" && b_block != "new" {
-        return -1;
+        return -1.0;
     }
     if b_block == "new" && a_block != "new" {
-        return 1;
+        return 1.0;
     }
     if a_block == "new" && b_block == "new" {
         return b_local - a_local;
