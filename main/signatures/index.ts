@@ -3,6 +3,7 @@ import { SignTypedDataVersion, MessageTypeProperty } from '@metamask/eth-sig-uti
 
 import type { TypedMessage, TypedSignatureRequestType } from '../accounts/types'
 import type { EIP712MessageDomain } from '@ledgerhq/types-live'
+import { frameDomainNative } from '../../resources/domain/native'
 
 const matchesMsgType = (properties: MessageTypeProperty[], required: MessageTypeProperty[]) =>
   properties.length === required.length &&
@@ -17,17 +18,57 @@ const matchesDomainFilter = (domain: EIP712MessageDomain, domainFilter: string[]
   domainFilter.every((property) => property in domain)
 
 export const identify = ({ data }: TypedMessage<SignTypedDataVersion>): TypedSignatureRequestType => {
-  const identified = Object.entries(signatureTypes).find(([, { domainFilter, types: requiredTypes }]) => {
-    if (!('types' in data && 'message' in data)) return
+  const identified = Object.entries(signatureTypes).find(
+    ([signatureType, { domainFilter, types: requiredTypes }]) => {
+      if (!('types' in data && 'message' in data)) return
 
-    return Object.entries(requiredTypes).every(
-      ([name, properties]) =>
-        data.types[name] &&
-        matchesMsgType(data.types[name], properties) &&
-        matchesMessage(data.message, properties) &&
-        matchesDomainFilter(data.domain as EIP712MessageDomain, domainFilter)
-    )
-  })
+      return Object.entries(requiredTypes).every(([name, properties]) => {
+        const actualProperties = data.types[name]
+        if (!actualProperties) return false
+
+        // Preserve the old short-circuit order: malformed type arrays must not
+        // cause message or domain getters to be read when the schema mismatches.
+        if (frameDomainNative && signatureType === 'signErc20Permit' && name === 'Permit') {
+          if (actualProperties.length !== properties.length) return false
+
+          const propertyPairs = actualProperties.map(({ name: propertyName, type }) => [
+            propertyName,
+            type
+          ])
+          const requiredMessageFields = properties.map(({ name: propertyName }) => propertyName)
+
+          // First native pass validates the exact type shape before touching message/domain.
+          if (
+            !frameDomainNative.identifiesEip2612Permit(
+              propertyPairs,
+              requiredMessageFields,
+              domainFilter
+            )
+          ) {
+            return false
+          }
+
+          if (!matchesMessage(data.message, properties)) return false
+
+          // Keep JS property lookup semantics, including inherited domain properties.
+          const domainFields = domainFilter.filter(
+            (property) => property in (data.domain as EIP712MessageDomain)
+          )
+          return frameDomainNative.identifiesEip2612Permit(
+            propertyPairs,
+            requiredMessageFields,
+            domainFields
+          )
+        }
+
+        return (
+          matchesMsgType(actualProperties, properties) &&
+          matchesMessage(data.message, properties) &&
+          matchesDomainFilter(data.domain as EIP712MessageDomain, domainFilter)
+        )
+      })
+    }
+  )
 
   return identified ? (identified[0] as TypedSignatureRequestType) : 'signTypedData'
 }
