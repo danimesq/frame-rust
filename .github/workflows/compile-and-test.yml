@@ -19,7 +19,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-node@v4
         with:
-          node-version: 20.18.1
+          node-version: 22.12.0
       - name: Electronegativity
         uses: doyensec/electronegativity-action@v2.0
       - name: Upload sarif
@@ -34,5 +34,7 @@ jobs:
       - run: npm run setup:ci
       - run: npm run test:rust
       - run: npm run compile
+      - name: Verify node-hid native loading in Electron
+        run: npm run test:node-hid-electron
       - run: npm run test:unit
       - run: npm run test:rust-native
