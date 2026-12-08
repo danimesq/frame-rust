@@ -60,6 +60,7 @@ for (const [requestType, title] of Object.entries(expectedTitles)) {
   assert.strictEqual(nativeRequest.accountViewTitle(requestType), title, requestType)
 }
 
-assert.strictEqual(nativeRequest.accountViewTitle('unknown'), undefined)
+// N-API maps Rust Option::None to JavaScript null on the raw native boundary.
+assert.strictEqual(nativeRequest.accountViewTitle('unknown'), null)
 
 console.log('[frame-rust] Native request-domain compatibility checks passed.')
