@@ -91,7 +91,7 @@ const estimatedFees = nativeDomain.calculateGasFees(gasBlocks, 0, 'median', null
 assert.strictEqual(estimatedFees.nextBaseFee, 182)
 assert.strictEqual(estimatedFees.maxBaseFeePerGas, 231)
 assert.strictEqual(estimatedFees.maxPriorityFeePerGas, 1000000000)
-assert.strictEqual(estimatedFees.maxFeePerGas, 1231000000)
+assert.strictEqual(estimatedFees.maxFeePerGas, 1000000231)
 const polygonFees = nativeDomain.calculateGasFees(gasBlocks, 0, 'median', 30000000000)
 assert.strictEqual(polygonFees.maxPriorityFeePerGas, 30000000000)
 const averageFees = nativeDomain.calculateGasFees(gasBlocks, 0, 'average', null)
