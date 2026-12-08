@@ -64,4 +64,95 @@ assert.strictEqual(nativeDomain.isNonZeroHex('0x0'), false)
 assert.strictEqual(nativeDomain.isNonZeroHex('0x00'), true)
 assert.strictEqual(nativeDomain.isNonZeroHex('0X0'), true)
 
-console.log('[frame-rust] Five native domain migration checks passed.')
+
+// 6. Fee-history calculations (default, OP Stack-compatible average, Polygon floor).
+const gasBlocks = [
+  {
+    baseFee: 8,
+    gasUsedRatio: 0.18,
+    rewards: [1000000000],
+    rewardSortKeys: ['1000000000']
+  },
+  {
+    baseFee: 8,
+    gasUsedRatio: 0.23,
+    rewards: [2000000000],
+    rewardSortKeys: ['2000000000']
+  },
+  {
+    baseFee: 8,
+    gasUsedRatio: 0.17,
+    rewards: [1000000000],
+    rewardSortKeys: ['1000000000']
+  },
+  { baseFee: 182, rewards: [], rewardSortKeys: [] }
+]
+const estimatedFees = nativeDomain.calculateGasFees(gasBlocks, 0, 'median', null)
+assert.strictEqual(estimatedFees.nextBaseFee, 182)
+assert.strictEqual(estimatedFees.maxBaseFeePerGas, 231)
+assert.strictEqual(estimatedFees.maxPriorityFeePerGas, 1000000000)
+assert.strictEqual(estimatedFees.maxFeePerGas, 1000000231)
+const polygonFees = nativeDomain.calculateGasFees(gasBlocks, 0, 'median', 30000000000)
+assert.strictEqual(polygonFees.maxPriorityFeePerGas, 30000000000)
+const averageFees = nativeDomain.calculateGasFees(gasBlocks, 0, 'average', null)
+assert.strictEqual(averageFees.maxPriorityFeePerGas, 1333333333)
+
+const lexicalMedianBlocks = [
+  { baseFee: 1, gasUsedRatio: 0.5, rewards: [2], rewardSortKeys: ['2'] },
+  { baseFee: 1, gasUsedRatio: 0.5, rewards: [150], rewardSortKeys: ['150'] },
+  { baseFee: 1, gasUsedRatio: 0.5, rewards: [1e21], rewardSortKeys: [String(1e21)] },
+  { baseFee: 9, rewards: [], rewardSortKeys: [] }
+]
+const lexicalMedianFees = nativeDomain.calculateGasFees(lexicalMedianBlocks, 0, 'median', null)
+assert.strictEqual(lexicalMedianBlocks[2].rewardSortKeys[0], '1e+21')
+assert.strictEqual(lexicalMedianFees.maxPriorityFeePerGas, 1e21)
+
+// 7. Transaction classification, signer compatibility, and fee policy.
+assert.strictEqual(nativeDomain.classifyTransaction(false, 10, '0x1234', 'unknown'), 0)
+assert.strictEqual(nativeDomain.classifyTransaction(true, 4, '0x12', 'external'), 1)
+assert.strictEqual(nativeDomain.classifyTransaction(true, 4, '0x12', 'contract'), 2)
+assert.strictEqual(nativeDomain.classifyTransaction(true, 2, '0x', 'external'), 3)
+assert.strictEqual(nativeDomain.maxFeeForChain('0x1'), 2e18)
+assert.strictEqual(nativeDomain.maxFeeForChain('250'), 250e18)
+assert.strictEqual(nativeDomain.maxFeeForChain('999'), 50e18)
+assert.strictEqual(nativeDomain.feeTotalOverMax(true, '0x10', '', '0x10', 255), true)
+assert.strictEqual(nativeDomain.feeTotalOverMax(false, '', '0x10', '0x10', 256), false)
+assert.strictEqual(nativeDomain.isLondonTransaction('0x2'), true)
+assert.strictEqual(nativeDomain.isLondonTransaction('0x02'), false)
+assert.strictEqual(nativeDomain.signerSupportsLondon('ledger', 1, 8, 9, ''), false)
+assert.strictEqual(nativeDomain.signerSupportsLondon('ledger', 1, 9, 0, ''), true)
+assert.strictEqual(nativeDomain.signerSupportsLondon('trezor', 1, 10, 4, 'trezor one'), true)
+assert.strictEqual(nativeDomain.signerSupportsLondon('trezor', 2, 4, 2, 'trezor t'), true)
+assert.strictEqual(nativeDomain.signerSupportsLondon('unknown', 9, 9, 9, ''), false)
+
+// 8. BigNumber-compatible integer addition and EIP-2612 Permit recognition.
+assert.strictEqual(nativeDomain.addFeeValuesAsHex('0x1a', '0x2'), '1c')
+assert.strictEqual(
+  nativeDomain.addFeeValuesAsHex('9007199254740993', '9007199254740993'),
+  '40000000000002'
+)
+const permitProperties = [
+  ['owner', 'address'],
+  ['spender', 'address'],
+  ['value', 'uint256'],
+  ['nonce', 'uint256'],
+  ['deadline', 'uint256']
+]
+assert.strictEqual(
+  nativeDomain.identifiesEip2612Permit(
+    permitProperties,
+    ['owner', 'spender', 'value', 'nonce', 'deadline'],
+    ['chainId', 'verifyingContract']
+  ),
+  true
+)
+assert.strictEqual(
+  nativeDomain.identifiesEip2612Permit(
+    permitProperties.slice(0, 4),
+    ['owner', 'spender', 'value', 'nonce', 'deadline'],
+    ['chainId', 'verifyingContract']
+  ),
+  false
+)
+
+console.log('[frame-rust] Domain, gas, and transaction native migration checks passed.')

@@ -1,5 +1,6 @@
 import { intToHex } from '@ethereumjs/util'
 import { chainUsesOptimismFees } from '../../../resources/utils/chains'
+import { frameDomainNative } from '../../../resources/domain/native'
 
 import type { GasFees } from '../../store/state'
 
@@ -84,7 +85,25 @@ function calculateReward(blocks: Block[], opts: CalcOpts = {}) {
   }
 }
 
-function estimateGasFees(blocks: Block[], opts: CalcOpts = {}) {
+function estimateGasFees(
+  blocks: Block[],
+  opts: CalcOpts = {},
+  minimumPriorityFeePerGas: number | null = null
+): RawGasFees {
+  if (frameDomainNative) {
+    return frameDomainNative.calculateGasFees(
+      blocks.map((block) => ({
+        ...block,
+        // JS Array#sort() compares String(number), including exponent notation.
+        // Pass those exact keys so Rust can preserve the legacy median precisely.
+        rewardSortKeys: block.rewards.map((reward) => String(reward))
+      })),
+      opts.percentileBand ?? 0,
+      opts.averageMethod ?? 'median',
+      minimumPriorityFeePerGas
+    )
+  }
+
   // plan for max fee of 2 full blocks, each one increasing the fee by 12.5%
   const nextBlockFee = blocks[blocks.length - 1].baseFee // base fee for next block
   const calculatedFee = Math.ceil(nextBlockFee * 1.125 * 1.125)
@@ -93,14 +112,17 @@ function estimateGasFees(blocks: Block[], opts: CalcOpts = {}) {
   // don't use it in the block reward calculation
   const medianBlockReward = calculateReward(blocks.slice(0, blocks.length - 1), opts)
 
-  const estimatedGasFees = {
+  const maxPriorityFeePerGas =
+    minimumPriorityFeePerGas === null
+      ? medianBlockReward
+      : Math.max(medianBlockReward, minimumPriorityFeePerGas)
+
+  return {
     nextBaseFee: nextBlockFee,
     maxBaseFeePerGas: calculatedFee,
-    maxPriorityFeePerGas: medianBlockReward,
-    maxFeePerGas: calculatedFee + medianBlockReward
+    maxPriorityFeePerGas,
+    maxFeePerGas: calculatedFee + maxPriorityFeePerGas
   }
-
-  return estimatedGasFees
 }
 
 function DefaultGasCalculator() {
@@ -116,15 +138,8 @@ function DefaultGasCalculator() {
 function PolygonGasCalculator() {
   return {
     calculateGas: (blocks: Block[]) => {
-      const fees = estimateGasFees(blocks)
-
-      const maxPriorityFeePerGas = Math.max(fees.maxPriorityFeePerGas, 30e9)
-
-      return feesToHex({
-        ...fees,
-        maxPriorityFeePerGas,
-        maxFeePerGas: fees.maxBaseFeePerGas + maxPriorityFeePerGas
-      })
+      const fees = estimateGasFees(blocks, {}, 30e9)
+      return feesToHex(fees)
     }
   }
 }

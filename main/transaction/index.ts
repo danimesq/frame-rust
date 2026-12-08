@@ -6,6 +6,7 @@ import { Common } from '@ethereumjs/common'
 import { AppVersion, SignerSummary } from '../signers/Signer'
 import { GasFeesSource, TransactionData, typeSupportsBaseFee } from '../../resources/domain/transaction'
 import { isNonZeroHex } from '../../resources/utils'
+import { frameDomainNative } from '../../resources/domain/native'
 import chainConfig from '../chains/config'
 import { TransactionRequest, TxClassification } from '../accounts/types'
 
@@ -51,9 +52,19 @@ export interface SignerCompatibility {
 
 function signerCompatibility(txData: TransactionData, signer: SignerSummary): SignerCompatibility {
   if (typeSupportsBaseFee(txData.type)) {
+    const hasRequiredVersion =
+      !['ledger', 'trezor', 'lattice'].includes(signer.type) || Boolean(signer.appVersion)
     const compatible =
-      signer.type in londonHardforkSigners &&
-      londonHardforkSigners[signer.type](signer.appVersion, signer.model)
+      frameDomainNative && hasRequiredVersion
+        ? frameDomainNative.signerSupportsLondon(
+            signer.type,
+            Number(signer.appVersion?.major),
+            Number(signer.appVersion?.minor),
+            Number(signer.appVersion?.patch),
+            (signer.model || '').toLowerCase()
+          )
+        : signer.type in londonHardforkSigners &&
+          londonHardforkSigners[signer.type](signer.appVersion, signer.model)
     return { signer: signer.type, tx: 'london', compatible }
   }
 
@@ -65,7 +76,11 @@ function signerCompatibility(txData: TransactionData, signer: SignerSummary): Si
 }
 
 function londonToLegacy(txData: TransactionData): TransactionData {
-  if (txData.type === '0x2') {
+  const isLondon = frameDomainNative
+    ? frameDomainNative.isLondonTransaction(txData.type)
+    : txData.type === '0x2'
+
+  if (isLondon) {
     const { type, maxFeePerGas, maxPriorityFeePerGas, ...tx } = txData
 
     return { ...tx, type: '0x0', gasPrice: maxFeePerGas }
@@ -75,6 +90,8 @@ function londonToLegacy(txData: TransactionData): TransactionData {
 }
 
 function maxFee(rawTx: TransactionData) {
+  if (frameDomainNative) return frameDomainNative.maxFeeForChain(rawTx.chainId || '')
+
   const chainId = parseInt(rawTx.chainId)
 
   // for ETH-based chains, the max fee should be 2 ETH
@@ -92,7 +109,9 @@ function maxFee(rawTx: TransactionData) {
 }
 
 function calculateMaxFeePerGas(maxBaseFee: string, maxPriorityFee: string) {
-  const maxFeePerGas = BigNumber(maxPriorityFee).plus(maxBaseFee).toString(16)
+  const nativeHex = frameDomainNative?.addFeeValuesAsHex(maxPriorityFee, maxBaseFee)
+  const maxFeePerGas =
+    nativeHex ?? BigNumber(maxPriorityFee).plus(maxBaseFee).toString(16)
   return addHexPrefix(maxFeePerGas)
 }
 
@@ -184,6 +203,21 @@ function classifyTransaction({
   recipientType
 }: Omit<TransactionRequest, 'classification'>): TxClassification {
   const { to, data = '0x' } = params[0]
+
+  if (frameDomainNative) {
+    const classification = frameDomainNative.classifyTransaction(
+      Boolean(to),
+      data.length,
+      data,
+      recipientType
+    )
+    return [
+      TxClassification.CONTRACT_DEPLOY,
+      TxClassification.SEND_DATA,
+      TxClassification.CONTRACT_CALL,
+      TxClassification.NATIVE_TRANSFER
+    ][classification]
+  }
 
   if (!to) return TxClassification.CONTRACT_DEPLOY
   if (recipientType === 'external' && data.length > 2) return TxClassification.SEND_DATA

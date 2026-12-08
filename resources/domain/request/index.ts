@@ -12,7 +12,7 @@ interface RequestNative {
   isSignatureRequest: (requestType: string) => boolean
   isTransactionRequest: (requestType: string) => boolean
   isTypedMessageSignatureRequest: (requestType: string) => boolean
-  accountViewTitle: (requestType: string) => string | undefined
+  accountViewTitle: (requestType: string) => string | null
 }
 
 // Prefer the Rust addon in Electron builds, but keep the TypeScript module
