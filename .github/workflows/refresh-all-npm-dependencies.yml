@@ -1,0 +1,48 @@
+name: Refresh all npm dependencies
+
+on:
+  push:
+    branches:
+      - deps/update-all-npm-packages
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-all-npm-dependencies
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out dependency refresh branch
+        uses: actions/checkout@v4
+        with:
+          ref: deps/update-all-npm-packages
+          persist-credentials: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Update every direct dependency to the latest stable release
+        run: npx --yes npm-check-updates@23.1.1 --upgrade --cooldown 7
+
+      - name: Regenerate package-lock.json without running install scripts
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+
+      - name: Commit manifest and lockfile updates
+        run: |
+          if git diff --quiet -- package.json package-lock.json; then
+            echo "No dependency updates were available."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          git commit -m "chore(deps): update all npm dependencies"
+          git push origin HEAD:deps/update-all-npm-packages
