@@ -816,8 +816,8 @@ mod tests {
             },
             GasBlock {
                 base_fee: 1.0,
-                rewards: vec![10.0],
-                reward_sort_keys: vec!["10".to_owned()],
+                rewards: vec![100.0],
+                reward_sort_keys: vec!["100".to_owned()],
                 gas_used_ratio: Some(0.5),
             },
             GasBlock {
@@ -829,8 +829,9 @@ mod tests {
             GasBlock::new(9.0, vec![], None),
         ];
         let fees = calculate_gas_fees(&blocks, 0, "median", None);
-        // JS lexical sort keys are ["1e+21", "10", "2"], so the median is 10.
-        assert_eq!(fees.max_priority_fee_per_gas, 10.0);
+        // JS lexical keys sort as ["1e+21", "100", "2"], so the median is 100.
+        // Rust's expanded decimal rendering would place 1e21 after "100".
+        assert_eq!(fees.max_priority_fee_per_gas, 100.0);
     }
 
     #[test]
