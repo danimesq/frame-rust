@@ -806,6 +806,34 @@ mod tests {
     }
 
     #[test]
+    fn uses_exact_javascript_number_strings_for_extreme_fee_medians() {
+        let blocks = vec![
+            GasBlock {
+                base_fee: 1.0,
+                rewards: vec![2.0],
+                reward_sort_keys: vec!["2".to_owned()],
+                gas_used_ratio: Some(0.5),
+            },
+            GasBlock {
+                base_fee: 1.0,
+                rewards: vec![10.0],
+                reward_sort_keys: vec!["10".to_owned()],
+                gas_used_ratio: Some(0.5),
+            },
+            GasBlock {
+                base_fee: 1.0,
+                rewards: vec![1e21],
+                reward_sort_keys: vec!["1e+21".to_owned()],
+                gas_used_ratio: Some(0.5),
+            },
+            GasBlock::new(9.0, vec![], None),
+        ];
+        let fees = calculate_gas_fees(&blocks, 0, "median", None);
+        // JS lexical sort keys are ["1e+21", "10", "2"], so the median is 10.
+        assert_eq!(fees.max_priority_fee_per_gas, 10.0);
+    }
+
+    #[test]
     fn applies_polygon_minimum_priority_fee_without_changing_other_fees() {
         let blocks = vec![
             GasBlock::new(8.0, vec![1_000_000_000.0], Some(0.5)),
