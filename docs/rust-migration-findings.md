@@ -588,4 +588,18 @@ The authoring environment has Node.js but no `cargo` or `rustc`. Rust compilatio
 
 ---
 
+## 🌈 21. Dedicated Rust CI
+
+The new [Rust CI workflow](../.github/workflows/rust-ci.yml) isolates native backend validation from the broader Electron build:
+
+- Pull requests run it when Rust crates, native wrappers, migrated backend modules, or native build/test scripts change.
+- The Rust job checks formatting, runs Clippy, and executes every workspace unit test.
+- A cross-platform matrix builds all N-API addons and runs the direct native compatibility scripts on Linux, macOS, and Windows.
+- `FRAME_REQUIRE_RUST_NATIVE=1` prevents the build script from silently treating a failed native build as an acceptable JavaScript-fallback-only run.
+- Cargo artifacts are cached between runs, and the workflow requires no repository secrets.
+
+The existing `compile-and-test.yml` remains the broader application pipeline. It already invokes the Rust workspace tests and native addon test script alongside TypeScript/Electron compilation and Jest. The dedicated workflow gives Rust a separately visible check suite and adds cross-platform native-addon loading to pull requests.
+
+A workflow file alone cannot override repository-level GitHub Actions settings. If this fork has Actions disabled, its owner must enable workflows in the repository's Actions settings before GitHub will execute the new checks.
+
 🌈 **Implementation status:** the signer fingerprint, JSON-RPC payload validator, request-domain rules, and signer-domain rules use their existing Rust crates and N-API addons. The subsequent migration rounds add account, balance, transaction-type, network, text/hex, gas-estimation, signer-compatibility, transaction-classification, fee-policy, fee-guard, and Permit-schema rules behind the shared Rust domain core and addon, with TypeScript fallbacks. Monetary display formatting, Chain ID normalization, RPC orchestration, transaction population/signing, hardware transports, and mutable Store workflows remain in JavaScript. The separate Rust backend process, Slint window, and Wry WebView remain proposed work and are not claimed to be implemented.
