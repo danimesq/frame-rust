@@ -65,7 +65,6 @@ pub fn is_non_zero_hex(value: String) -> bool {
     frame_domain_core::is_non_zero_hex(&value)
 }
 
-
 #[napi(object)]
 pub struct NativeGasBlock {
     pub base_fee: f64,
@@ -152,13 +151,7 @@ pub fn signer_supports_london(
     patch: f64,
     normalized_model: String,
 ) -> bool {
-    frame_domain_core::signer_supports_london(
-        &signer_type,
-        major,
-        minor,
-        patch,
-        &normalized_model,
-    )
+    frame_domain_core::signer_supports_london(&signer_type, major, minor, patch, &normalized_model)
 }
 
 #[napi(js_name = "isLondonTransaction")]
@@ -187,9 +180,5 @@ pub fn identifies_eip2612_permit(
         pairs.push((name, property_type));
     }
 
-    frame_domain_core::identifies_eip2612_permit(
-        &pairs,
-        &message_fields,
-        &domain_fields,
-    )
+    frame_domain_core::identifies_eip2612_permit(&pairs, &message_fields, &domain_fields)
 }
