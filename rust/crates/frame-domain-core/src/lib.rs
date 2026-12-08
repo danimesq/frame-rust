@@ -322,11 +322,9 @@ fn js_number_string(value: f64) -> String {
     if value == 0.0 {
         return "0".to_owned();
     }
-    // Fee-history rewards are wei integers in the normal RPC path. JavaScript's
-    // default Array#sort compares their decimal strings, not numeric values.
-    if value.fract() == 0.0 && value.abs() < 1e21 {
-        return format!("{value:.0}");
-    }
+    // Rust and JavaScript both use shortest round-trip decimal formatting for
+    // ordinary finite values. The fee-history rewards are wei integers, so
+    // their lexical ordering is preserved without forcing extra precision.
     value.to_string()
 }
 
