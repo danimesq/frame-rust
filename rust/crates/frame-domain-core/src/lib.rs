@@ -789,7 +789,7 @@ mod tests {
         assert_eq!(fees.next_base_fee, 182.0);
         assert_eq!(fees.max_base_fee_per_gas, 231.0);
         assert_eq!(fees.max_priority_fee_per_gas, 1_000_000_000.0);
-        assert_eq!(fees.max_fee_per_gas, 1_231_000_000.0);
+        assert_eq!(fees.max_fee_per_gas, 1_000_000_231.0);
     }
 
     #[test]
