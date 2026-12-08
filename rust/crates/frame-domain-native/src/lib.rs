@@ -70,6 +70,7 @@ pub fn is_non_zero_hex(value: String) -> bool {
 pub struct NativeGasBlock {
     pub base_fee: f64,
     pub rewards: Vec<f64>,
+    pub reward_sort_keys: Vec<String>,
     pub gas_used_ratio: Option<f64>,
 }
 
@@ -93,6 +94,7 @@ pub fn calculate_gas_fees(
         .map(|block| frame_domain_core::GasBlock {
             base_fee: block.base_fee,
             rewards: block.rewards,
+            reward_sort_keys: block.reward_sort_keys,
             gas_used_ratio: block.gas_used_ratio,
         })
         .collect();
