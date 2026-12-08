@@ -25,7 +25,7 @@ fn parse_js_int(value: Option<&str>) -> f64 {
 
     let valid_digits: String = digits
         .chars()
-        .take_while(|character| character.to_digit(radix).is_some())
+        .take_while(|character| character.is_digit(radix))
         .collect();
 
     if valid_digits.is_empty() {
@@ -609,9 +609,9 @@ fn add_nibbles(a: &[u8], b: &[u8]) -> Vec<u8> {
 fn subtract_nibbles(larger: &[u8], smaller: &[u8]) -> Vec<u8> {
     let mut result = Vec::with_capacity(larger.len());
     let mut borrow = 0_i8;
-    for index in 0..larger.len() {
+    for (index, larger_digit) in larger.iter().copied().enumerate() {
         let mut value =
-            larger[index] as i8 - smaller.get(index).copied().unwrap_or(0) as i8 - borrow;
+            larger_digit as i8 - smaller.get(index).copied().unwrap_or(0) as i8 - borrow;
         if value < 0 {
             value += 16;
             borrow = 1;
@@ -688,10 +688,10 @@ mod tests {
 
     #[test]
     fn compares_account_creation_keys_with_legacy_priority() {
-        assert_eq!(compare_accounts_by_creation("new:20", "10:999"), -1);
-        assert_eq!(compare_accounts_by_creation("10:20", "new:1"), 1);
-        assert_eq!(compare_accounts_by_creation("new:200", "new:100"), -1);
-        assert_eq!(compare_accounts_by_creation("10:999", "20:1"), 1);
+        assert_eq!(compare_accounts_by_creation("new:20", "10:999"), -1.0);
+        assert_eq!(compare_accounts_by_creation("10:20", "new:1"), 1.0);
+        assert_eq!(compare_accounts_by_creation("new:200", "new:100"), -1.0);
+        assert_eq!(compare_accounts_by_creation("10:999", "20:1"), 1.0);
     }
 
     #[test]
