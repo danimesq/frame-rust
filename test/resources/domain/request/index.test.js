@@ -6,7 +6,6 @@ import {
   isTransactionRequest,
   isTypedMessageSignatureRequest
 } from '../../../../resources/domain/request'
-import type { AccountRequest, RequestType } from '../../../../main/accounts/types'
 
 describe('#isCancelableRequest', () => {
   it.each(['sent', 'sending', 'verifying', 'confirming', 'confirmed', 'error', 'declined'])(
@@ -34,9 +33,9 @@ describe('#getSignatureRequestClass', () => {
 })
 
 describe('request type guards', () => {
-  const request = (type: RequestType) => ({ type } as AccountRequest)
+  const request = (type) => ({ type })
 
-  it.each(['sign', 'signTypedData', 'signErc20Permit'] as RequestType[])(
+  it.each(['sign', 'signTypedData', 'signErc20Permit'])(
     'recognizes %s as a signature request',
     (type) => {
       expect(isSignatureRequest(request(type))).toBe(true)
@@ -52,7 +51,7 @@ describe('request type guards', () => {
     expect(isTransactionRequest(request('sign'))).toBe(false)
   })
 
-  it.each(['signTypedData', 'signErc20Permit'] as RequestType[])(
+  it.each(['signTypedData', 'signErc20Permit'])(
     'recognizes %s as a typed-message signature request',
     (type) => {
       expect(isTypedMessageSignatureRequest(request(type))).toBe(true)
