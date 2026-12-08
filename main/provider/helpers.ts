@@ -18,6 +18,7 @@ import store from '../store'
 import protectedMethods from '../api/protectedMethods'
 import { usesBaseFee, TransactionData, GasFeesSource } from '../../resources/domain/transaction'
 import { getAddress } from '../../resources/utils'
+import { frameDomainNative } from '../../resources/domain/native'
 
 import type { Chain, Permission } from '../store/state'
 
@@ -75,7 +76,19 @@ export function checkExistingNonceGas(tx: TransactionData) {
 }
 
 export function feeTotalOverMax(rawTx: TransactionData, maxTotalFee: number) {
-  const maxFeePerGas = usesBaseFee(rawTx)
+  const uses1559Fees = usesBaseFee(rawTx)
+
+  if (frameDomainNative) {
+    return frameDomainNative.feeTotalOverMax(
+      uses1559Fees,
+      rawTx.maxFeePerGas || '',
+      rawTx.gasPrice || '',
+      rawTx.gasLimit || '',
+      maxTotalFee
+    )
+  }
+
+  const maxFeePerGas = uses1559Fees
     ? parseInt(rawTx.maxFeePerGas || '', 16)
     : parseInt(rawTx.gasPrice || '', 16)
   const gasLimit = parseInt(rawTx.gasLimit || '', 16)
