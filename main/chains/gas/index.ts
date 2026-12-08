@@ -92,7 +92,12 @@ function estimateGasFees(
 ): RawGasFees {
   if (frameDomainNative) {
     return frameDomainNative.calculateGasFees(
-      blocks,
+      blocks.map((block) => ({
+        ...block,
+        // JS Array#sort() compares String(number), including exponent notation.
+        // Pass those exact keys so Rust can preserve the legacy median precisely.
+        rewardSortKeys: block.rewards.map((reward) => String(reward))
+      })),
       opts.percentileBand ?? 0,
       opts.averageMethod ?? 'median',
       minimumPriorityFeePerGas
